@@ -97,6 +97,7 @@
   async function generate(bytes,state,settlement) {
     window.FastTrackBilling.validateCase(state,settlement);
     const model=await inspect(bytes),billing=window.FastTrackBilling.calculate(state,model.profile,settlement),f=state.fields,replacements=new Map();
+    const summary=window.FastTrackBilling.indemnityData(state,settlement);
     const docs=new Map();
     for(const [name,path] of model.sheets) {
       const d=parse(decoder.decode(await unpack(model.entries.get(path))));
@@ -106,14 +107,14 @@
     }
     const put=(sheet,address,value,formula)=>setCell(docs.get(sheet),address,value,formula);
     const formula=(sheet,address,value)=>{const d=docs.get(sheet),c=nodes(d,'c').find(c=>c.getAttribute('r')===address),f=c&&nodes(c,'f')[0];if(!f || !f.textContent)throw Error('Fórmula do modelo ausente: '+sheet+' '+address);const attributes=Array.from(f.attributes).map(a=>[a.name,a.value]);setCell(d,address,value,f.textContent);const next=nodes(c,'f')[0];for(const [name,val] of attributes)next.setAttribute(name,val);};
-    put('Indenização','C1',String(f.insurerClaim||f.hsClaim));put('Indenização','I1',f.claimantName);put('Indenização','C2',f.insured);
+    put('Indenização','C1',summary.claim);put('Indenização','I1',summary.claimant);put('Indenização','C2',f.insured);
     put('Produtor APU','B2',f.insured);put('Produtor APU','K2',String(f.insurerClaim||f.hsClaim));
     formula('Produtor APU','G8','Sinistro:');formula('Produtor APU','H8',String(f.insurerClaim||f.hsClaim));
     put('Produtor APU','B10','Consolidado do relatório');put('Produtor APU','F10',settlement.totalClaimed);put('Produtor APU','H10',settlement.totalAssessed);
     for(const cell of ['F26'])formula('Produtor APU',cell,settlement.totalClaimed);
     for(const cell of ['K10','L10','H26','K26','L26','H29'])formula('Produtor APU',cell,settlement.totalAssessed);
-    for(const cell of ['N10','N12'])formula('Indenização',cell,settlement.totalAssessed);
-    formula('Indenização','N13',settlement.deductible);formula('Indenização','N14',settlement.net);
+    for(const cell of ['N10','N12'])formula('Indenização',cell,summary.assessed);
+    formula('Indenização','N13',summary.deductible);formula('Indenização','N14',summary.net);
     formula('Produtor APU','H30',settlement.deductible);formula('Produtor APU','H31',settlement.net);
     const identity=f.insured+' - '+f.claimantName;
     formula('Timesheet','E3',String(f.insurerClaim||f.hsClaim));formula('Timesheet','E4',identity);

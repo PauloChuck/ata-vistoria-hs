@@ -5,6 +5,12 @@
   const TEXT_KEYS = ['occurrenceNarrative','occurrenceNarrativeMode','occurrenceNarrativeDate','inspectionNarrative','inspectionNarrativeMode','inspectionNarrativeDate','documentaryNarrative','regulatorOpinion'];
   const DOCUMENTARY = 'Conforme laudo técnico apresentado pela empresa reparadora, os danos aos equipamentos estão relacionados à sobretensão na rede da concessionária.';
   const SALVAGE = 'Os remanescentes do sinistro não possuem valor comercial de revenda e/ou possibilidade de reutilização.';
+  const RECOVERY = 'Indicamos a verificação da possibilidade de ressarcimento contra a concessionária de energia elétrica.';
+  const RECOVERY_FORM = 'Anexamos formulário com a numeração do protocolo registrado pelo segurado.';
+  const OCCURRENCES = {
+    lightning:'a região onde está localizada a propriedade rural foi atingida por chuva e descargas atmosféricas, com instabilidade no fornecimento de energia elétrica pela concessionária e danos aos equipamentos elétricos.',
+    voltage:'foram observadas variações de tensão na rede de distribuição de energia elétrica da concessionária que atende à propriedade, com instabilidade no fornecimento e danos aos componentes elétricos.'
+  };
   const LEGAL = 'Este termo registra a comunicação e os dados da ocorrência. A eventual solicitação de ressarcimento será analisada conforme a regulamentação aplicável ao caso, incluindo a Resolução Normativa ANEEL nº 1.000/2021 e o Módulo 9 do PRODIST, aprovado pela Resolução Normativa ANEEL nº 956/2021, quando aplicáveis. O registro não atesta o cumprimento de todos os requisitos nem conclui sobre a responsabilidade da distribuidora.';
   const clean = value => String(value ?? '').trim();
   const clone = value => JSON.parse(JSON.stringify(value));
@@ -20,11 +26,33 @@
     state.modelNarratives ||= {};
     const base=defaults(),saved=state.electrical || {};
     state.electrical={...base,...saved,documents:Array.isArray(saved.documents)?saved.documents:[],utility:{...base.utility,...saved.utility,attachments:Array.isArray(saved.utility?.attachments)?saved.utility.attachments:[]}};
+    state.electrical.occurrenceChoice=Object.hasOwn(OCCURRENCES,saved.occurrenceChoice)?saved.occurrenceChoice:'';
+    state.electrical.recoveryIndicated=['sim','nao'].includes(saved.recoveryIndicated)?saved.recoveryIndicated:'';
+    state.electrical.recoveryOpinionMode=saved.recoveryOpinionMode || (saved.recoveryOpinion?'custom':'default');
     return state;
   }
   function defaultText(kind, fields, electrical) {
-    if(kind==='occurrence')return `No dia ${longDate(fields.lossDate) || '[data do sinistro]'}, o cooperado comunicou danos aos equipamentos da propriedade. Relato da ocorrência: `;
+    if(kind==='occurrence') {
+      const name=clean(fields.claimantName),when=validDate(fields.lossDate)?longDate(fields.lossDate):'';
+      return `Conforme relato prestado pelo cooperado${name?' '+name:''}${when?', no dia '+when:''}, ${OCCURRENCES[electrical?.occurrenceChoice] || ''}`;
+    }
     return `Em vistoria ${electrical?.inspectionMode==='remota'?'remota':'presencial'} realizada no dia ${longDate(fields.inspectionDate) || '[data da vistoria]'}, foram levantadas as informações e os danos descritos a seguir.`;
+  }
+  function syncAutomatic(state) {
+    if(!isElectrical(state))return;
+    const f=state.fields,e=state.electrical;
+    if(f.occurrenceNarrativeMode==='default') {
+      f.occurrenceNarrative=defaultText('occurrence',f,e);
+      f.occurrenceNarrativeDate=f.lossDate || '';
+    }
+    if(e.recoveryOpinionMode==='default')e.recoveryOpinion=e.recoveryIndicated==='sim'?RECOVERY+(termErrors(state).length?'':'\n\n'+RECOVERY_FORM):'';
+  }
+  function chooseOccurrence(state,choice,{replace=false}={}) {
+    ensure(state);
+    if(!['',...Object.keys(OCCURRENCES)].includes(choice))return false;
+    if(state.fields.occurrenceNarrativeMode==='custom' && !replace)return false;
+    state.electrical.occurrenceChoice=choice;
+    state.fields.occurrenceNarrativeMode='default';syncAutomatic(state);return true;
   }
   function newNarratives(fields,electrical) {
     return {occurrenceNarrative:defaultText('occurrence',fields,electrical),occurrenceNarrativeMode:'default',occurrenceNarrativeDate:fields.lossDate || '',inspectionNarrative:defaultText('inspection',fields,electrical),inspectionNarrativeMode:'default',inspectionNarrativeDate:fields.inspectionDate || '',documentaryNarrative:DOCUMENTARY,regulatorOpinion:''};
@@ -53,6 +81,7 @@
         state.fields[kind+'Narrative']=defaultText(kind,state.fields,state.electrical);
         state.fields[kind+'NarrativeDate']=state.fields[kind==='occurrence'?'lossDate':'inspectionDate'] || '';
       }
+      syncAutomatic(state);
     }
     return state;
   }
@@ -103,7 +132,7 @@
       {kind:'declarant',name:t.name,document:t.document}
     ];
   }
-  const api={TYPE,TEXT_KEYS,DOCUMENTARY,SALVAGE,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,equipment,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termData,termErrors,termBlocks,validDate,date};
+  const api={TYPE,TEXT_KEYS,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termData,termErrors,termBlocks,validDate,date};
   root.FastTrackElectrical=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

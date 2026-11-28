@@ -97,9 +97,6 @@
     }
     return {cards};
   }
-  function header(card) {
-    return `<div class="risk-card-brand"><div class="risk-card-kicker">CONSULTA DE COOPERADOS</div>${card.group || card.activity?`<h3><span>${esc(card.group)}</span>${card.group && card.activity?' — ':''}${esc(card.activity)}</h3>`:''}</div>`;
-  }
   function identity(card) {
     return `<header class="risk-card-header"><div><h4 class="risk-card-name">${esc(card.name)}</h4><p class="risk-card-counts">${esc(card.counts)}</p></div>${card.origin?`<span class="risk-card-origin">${esc(card.origin)}</span>`:''}</header>`;
   }
@@ -114,7 +111,7 @@
       if (!b || b.block!==item.block) {b={block:item.block,rows:[]};blocks.push(b);}
       b.rows.push(item.row);
     }
-    return `<article class="risk-card" aria-label="Consulta de cooperados">${header(card)}<div class="risk-card-frame">${identity(card)}${blocks.map(b=>blockHtml(b.block,b.rows)).join('')}</div></article>`;
+    return `<article class="risk-card" aria-label="Consulta de cooperados"><div class="risk-card-frame">${identity(card)}${blocks.map(b=>blockHtml(b.block,b.rows)).join('')}</div></article>`;
   }
   const html=state=>data(state)?.cards.map(c=>chunkHtml(c)).join('') || '';
   window.FastTrackRiskCard={data,html,entries,chunkHtml};

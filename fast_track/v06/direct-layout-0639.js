@@ -414,11 +414,7 @@
       }
       paginator.add(totals);
 
-      const other = f.otherInsurance === 'nao'
-        ? 'O cooperado declara não possuir outros seguros contratados para os bens sinistrados.'
-        : f.otherInsurance === 'sim'
-          ? `O cooperado declarou a existência de outro(s) seguro(s): ${esc(f.otherInsuranceDetails || '')}`
-          : 'Declaração sobre outros seguros não informada.';
+      const other = esc(window.FastTrackReportRefinements.otherInsuranceText(f));
       paginator.add(`<div class="doc-section">7. DECLARAÇÃO DE OUTROS SEGUROS</div><p class="doc-text">${other}</p>`);
       const chronology = `<div class="doc-section">8. CRONOLOGIA</div>${chronologyBlock(f)}`;
       paginator.add(chronology,{keepWithNext:'<div class="chronology-clean-row"><div>Data</div><div>00/00/0000</div></div>'});

@@ -13,13 +13,15 @@
     const first=document.querySelector('[data-step="1"] .inline-actions');
     first.insertAdjacentHTML('afterend','<label class="field" for="reportType">Tipo de relatório</label><select id="reportType"><option value="contingency">Contingência</option><option value="electrical">Danos Elétricos</option></select>');
     el('occurrenceNarrativeEditor').insertAdjacentHTML('beforebegin',`<div data-electrical-only>${field('propertyDescription','Descrição da propriedade / local',{area:true})}</div>`);
+    el('occurrenceNarrative').insertAdjacentHTML('beforebegin','<div data-electrical-only class="electrical-occurrence-cards" role="group" aria-label="Relato da ocorrência"><button type="button" data-occurrence-choice="lightning" aria-pressed="false">Descarga atmosférica</button><button type="button" data-occurrence-choice="voltage" aria-pressed="false">Oscilação na rede</button></div>');
     const inspection=el('inspectionNarrative').closest('.narrative-editor');
     inspection.insertAdjacentHTML('beforebegin',`<div data-electrical-only>${field('inspectionMode','Modalidade de vistoria',{options:[['presencial','Presencial'],['remota','Remota']]})}</div>`);
     const evidence=el('causeEvidenceList').closest('.opinion-evidence-panel');
     // The narrative remains in its existing editor. Contingency attachments keep their original interface.
     for(const node of [...evidence.children].filter(n=>n.tagName==='H4'||n.classList.contains('helper')||n.id==='causeEvidenceInput'||n.id==='causeEvidenceList'||n.tagName==='BUTTON'))node.setAttribute('data-contingency-only','');
     evidence.insertAdjacentHTML('beforeend',`<div data-electrical-only><p class="helper">Texto padrão editável; não representa leitura automática dos laudos.</p>${field('technicalConclusion','Conclusão apresentada pela assistência técnica',{area:true})}<h4>Documentos técnicos e evidências</h4><p class="helper">Guarde os originais e selecione as páginas que entrarão no relatório. Anexos não acrescentam itens ou valores à apuração.</p><label class="btn secondary file-button">Anexar laudo, orçamento, nota ou evidência<input id="electricalDocumentInput" type="file" multiple></label><div id="electricalDocumentMessage" role="status"></div><div id="electricalDocumentList"></div></div>`);
-    document.querySelector('[data-step="5"] h3').insertAdjacentHTML('beforebegin',`<div data-electrical-only><h3>Sinistros anteriores</h3>${field('priorClaims','Consulta de sinistros anteriores',{options:[['not_consulted','Não consultado'],['not_found','Não localizado na fonte consultada'],['found','Localizado']]})}<details><summary>Referência e observações</summary>${field('priorClaimsReference','Fonte / referência consultada')}${field('priorClaimsNotes','Observações',{area:true})}</details><h3>Salvados</h3>${field('salvage','Existem salvados?',{options:[['','Selecione'],['sim','Sim'],['nao','Não']]})}<div id="electricalSalvageDescription">${field('salvageDescription','Descrição dos salvados',{area:true})}</div><h3>Ressarcimento</h3>${field('recoveryOpinion','Manifestação do regulador sobre eventual encaminhamento à seguradora',{area:true})}</div>`);
+    document.querySelector('[data-step="5"] h3').insertAdjacentHTML('beforebegin',`<div data-electrical-only><h3>Sinistros anteriores</h3>${field('priorClaims','Consulta de sinistros anteriores',{options:[['not_consulted','Não consultado'],['not_found','Não localizado na fonte consultada'],['found','Localizado']]})}<details><summary>Referência e observações</summary>${field('priorClaimsReference','Fonte / referência consultada')}${field('priorClaimsNotes','Observações',{area:true})}</details><h3>Salvados</h3>${field('salvage','Existem salvados?',{options:[['','Selecione'],['sim','Sim'],['nao','Não']]})}<div id="electricalSalvageDescription">${field('salvageDescription','Descrição dos salvados',{area:true})}</div><h3>Ressarcimento</h3>${field('recoveryIndicated','Indicar verificação de ressarcimento?',{options:[['','Selecione'],['sim','Sim'],['nao','Não']]})}${field('recoveryOpinion','Manifestação do regulador sobre eventual encaminhamento à seguradora',{area:true})}</div>`);
+    el('de-recoveryOpinion').insertAdjacentHTML('afterend','<p class="helper" id="electricalRecoveryHint">A menção ao formulário é incluída no texto automático quando os dados do termo estão completos. O texto pode ser ajustado livremente.</p>');
     el('chronologyWarning').insertAdjacentHTML('beforebegin',`<div data-electrical-only class="grid2">${field('inspectionRequestDate','Data da solicitação da vistoria',{type:'date'})}${field('lastDocumentDate','Data do recebimento do último documento',{type:'date'})}</div>`);
     el('reportPreview').insertAdjacentHTML('beforebegin',`<div data-electrical-only class="electrical-term"><details id="electricalTermPanel"><summary>Gerar termo de aviso à concessionária</summary><p class="helper">Documento separado. Confira os dados do chamado na emissão; eles não bloqueiam as etapas anteriores. O termo deixa espaço para a assinatura do declarante.</p><div class="grid2">${field('name','Nome da concessionária',{scope:'utility.'})}${field('unit','Unidade consumidora',{scope:'utility.'})}${field('protocol','Número do protocolo',{scope:'utility.'})}${field('protocolDate','Data de abertura do protocolo',{type:'date',scope:'utility.'})}${field('occurrenceDate','Data da ocorrência comunicada (usa a data do sinistro se vazia)',{type:'date',scope:'utility.'})}</div>${field('description','Descrição da comunicação (usa o relato da ocorrência se vazia)',{area:true,scope:'utility.'})}${field('response','Resposta recebida, quando disponível',{area:true,scope:'utility.'})}<details><summary>Declarante diferente do cooperado</summary><p class="helper">Se outra pessoa prestou a comunicação, informe seu nome e seu CPF/CNPJ. Deixe ambos vazios para utilizar o cooperado deste atendimento.</p>${field('declarantName','Nome do declarante',{scope:'utility.'})}${field('declarantDocument','CPF/CNPJ do declarante',{scope:'utility.'})}</details><label class="btn secondary file-button">Anexar protocolo ou resposta<input id="electricalProtocolInput" type="file" multiple></label><div id="electricalProtocolList"></div><div id="electricalTermMessage" role="status"></div><div class="actions"><button type="button" class="btn secondary" data-de-action="preview-term">Conferir termo</button><button type="button" class="btn primary" data-de-action="word-term">Gerar termo Word</button><button type="button" class="btn ok" data-de-action="pdf-term">Gerar termo PDF</button></div></details><div id="electricalTermPreview" class="report-preview" hidden></div></div>`);
     document.querySelector('[data-step="4"] .helper').textContent='Até seis fotografias por página, em duas colunas, conforme o espaço disponível. Cada fotografia deve possuir legenda.';
@@ -27,12 +29,16 @@
   function render() {
     const s=E.ensure(state()),active=E.isElectrical(s);
     el('reportType').value=s.reportType;
+    renderChoices();
     document.querySelectorAll('[data-electrical-only]').forEach(n=>n.hidden=!active);
     document.querySelectorAll('[data-contingency-only]').forEach(n=>n.hidden=active);
     for(const attr of ['data-de-field','data-de-utility'])document.querySelectorAll('['+attr+']').forEach(n=>{const data=attr==='data-de-utility'?s.electrical.utility:s.electrical;if(document.activeElement!==n)n.value=data[n.getAttribute(attr)] ?? '';});
     el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';
     el('electricalTermPreview').hidden=true;
     renderDocuments();renderProtocols();
+  }
+  function renderChoices() {
+    document.querySelectorAll('[data-occurrence-choice]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.occurrenceChoice===state().electrical.occurrenceChoice)));
   }
   const selectOptions=(values,current)=>values.map(([v,t])=>`<option value="${esc(v)}"${v===current?' selected':''}>${esc(t)}</option>`).join('');
   function equipmentCard(item) {
@@ -104,16 +110,25 @@
   }
   function init(hooks) {
     api=hooks;mount();
+    document.querySelectorAll('[data-occurrence-choice]').forEach(button=>button.addEventListener('click',()=>{
+      api.sync();
+      const s=state(),choice=s.electrical.occurrenceChoice===button.dataset.occurrenceChoice?'':button.dataset.occurrenceChoice;
+      const replace=s.fields.occurrenceNarrativeMode!=='custom' || window.confirm('Substituir o relato editado pelo texto desta opção?');
+      if(replace && E.chooseOccurrence(s,choice,{replace:true})){el('occurrenceNarrative').value=s.fields.occurrenceNarrative;api.refreshNarrative();renderChoices();api.changed();}
+    }));
     el('reportType').addEventListener('change',()=>api.switchType(el('reportType').value));
     el('electricalDocumentInput').addEventListener('change',async event=>{try{await addFiles([...event.target.files]);}catch(e){message(e.message);}finally{event.target.value='';}});
     el('electricalProtocolInput').addEventListener('change',async event=>{try{await addFiles([...event.target.files],{protocol:true});}catch(e){message(e.message,'electricalTermMessage');}finally{event.target.value='';}});
     document.addEventListener('input',event=>{
       const n=event.target,s=state();
       if(n.matches('[data-de-field],[data-de-utility]')) {
-        const utility=n.hasAttribute('data-de-utility'),key=n.getAttribute(utility?'data-de-utility':'data-de-field');
+        const utility=n.hasAttribute('data-de-utility'),key=n.getAttribute(utility?'data-de-utility':'data-de-field'),recoveryBefore=s.electrical.recoveryOpinion;
         (utility?s.electrical.utility:s.electrical)[key]=n.value;
+        if(key==='recoveryOpinion')s.electrical.recoveryOpinionMode='custom';
+        E.syncAutomatic(s);
+        if(key!=='recoveryOpinion')el('de-recoveryOpinion').value=s.electrical.recoveryOpinion;
         if(key==='inspectionMode' && s.fields.inspectionNarrativeMode==='default') {s.fields.inspectionNarrative=E.defaultText('inspection',s.fields,s.electrical);el('inspectionNarrative').value=s.fields.inspectionNarrative;}
-        el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';el('electricalTermPreview').hidden=true;api.changed({reportChanged:!utility});
+        el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';el('electricalTermPreview').hidden=true;api.changed({reportChanged:!utility || recoveryBefore!==s.electrical.recoveryOpinion});
       }
       if(n.matches('[data-equipment]')){const item=s.damages.find(d=>d.id===n.closest('.damage-card').dataset.id);item.electrical ||= {};item.electrical[n.dataset.equipment]=n.value;api.changed();}
       const card=n.closest('.electrical-document'),doc=card && s.electrical.documents.find(d=>d.id===card.dataset.documentId);
