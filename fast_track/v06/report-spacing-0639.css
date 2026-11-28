@@ -4,15 +4,23 @@
 .report-page .doc-section{margin-top:7.4mm;margin-bottom:3.2mm}
 .report-page .doc-subsection{margin-top:6mm;margin-bottom:2.5mm}
 .report-page .report-content>.doc-section:first-child,.report-page .survey-photo-page>.doc-section{margin-top:0}
-.report-page.first .doc-title{margin-bottom:0}
-.report-page.first .doc-subtitle{margin-bottom:6mm}
+.report-page.first .doc-title{margin-bottom:0;line-height:1!important}
+.report-page.first .doc-subtitle{margin-bottom:6mm;line-height:1!important}
 .report-page.first .claim-table{margin-bottom:7mm}
 .report-page .doc-text{margin-bottom:2.1mm}
 .report-page .report-footer{line-height:1.5}
 .indemnity-image{margin:2mm 0;break-inside:avoid;page-break-inside:avoid}
-.indemnity-image img{display:block;width:100%;height:auto;max-width:100%;border:0;outline:0}
+.indemnity-image img{display:block;width:100%;height:auto;max-width:100%;border:.75pt solid #000;box-sizing:border-box;outline:0}
 .electrical-occurrence-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .electrical-occurrence-cards button{padding:16px;border:1px solid #9cb9c9;border-radius:12px;background:#fff;color:#183a4e;font:700 15px Arial;cursor:pointer}
 .electrical-occurrence-cards button[aria-pressed="true"]{border:2px solid #168abe;background:#e7f5fb;color:#07577b}
 .electrical-occurrence-cards button[aria-pressed="true"]::before{content:'✓ ';font-weight:700}
 @media(max-width:600px){.electrical-occurrence-cards{grid-template-columns:1fr}}
+
+/* Shared detailed settlement: wide description, compact rows, no vertical borders. */
+.report-page .indemnity-clean-head,.report-page .indemnity-clean-row{grid-template-columns:minmax(0,49fr) minmax(0,17fr) minmax(0,17fr) minmax(0,17fr);column-gap:2mm}
+.report-page .indemnity-clean-row{padding:1.2mm 0;min-height:0}
+.report-page .indemnity-clean-description small{margin-top:0;font-size:9pt}
+.report-page .indemnity-clean-quantity{white-space:nowrap}
+.report-page .indemnity-clean-money{font-size:9.5pt}
+.report-page .document-list li{break-inside:avoid;page-break-inside:avoid}

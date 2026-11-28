@@ -16,7 +16,7 @@
   const safeName = (value) => text(value || 'processo').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'') || 'processo';
   const compact = (value) => text(value).replace(/\s+/g,' ').trim();
   const quantityUnit = (item) => [compact(item?.quantity),compact(item?.unit)].filter(Boolean).join(' ');
-  const ageValue = (item) => [compact(item?.age),compact(item?.ageUnit)].filter(Boolean).join(' ');
+  const ageValue = (item) => compact(item?.age) ? [compact(item.age),compact(item.ageUnit)].filter(Boolean).join(' ') : '';
   const isImageEvidence = (item) => String(item?.mime || '').toLowerCase().startsWith('image/') || /\.(jpe?g|png)$/i.test(String(item?.name || ''));
 
   async function loadImage(dataUrl) {
@@ -137,6 +137,54 @@
         : new Paragraph({children:[run(entry,{size,bold,font,color})],alignment:align,spacing:{after:0,line},keepLines:true,keepNext}));
       return cellFromParagraphs(paragraphs,{width,align,vertical,border,margins});
     }
+
+    function settlementTable({title,introduction=''}={}) {
+      const children=[];
+      const damages = state.damages || [];
+      const indemnityHeaderBorder = horizontalBorder({bottom:true});
+      const indemnityHeader = new TableRow({tableHeader:true,cantSplit:true,children:[
+        tcell('Descrição',{width:49,bold:true,align:AlignmentType.LEFT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:100}}),
+        tcell('Quantidade / unidade',{width:17,bold:true,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}}),
+        tcell('Valor reclamado',{width:17,bold:true,align:AlignmentType.RIGHT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}}),
+        tcell('Valor apurado',{width:17,bold:true,align:AlignmentType.RIGHT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}})
+      ]});
+      const indemnityDataRows = damages.map((item) => {
+        const descriptionParagraphs = [
+          new Paragraph({children:[run(item.description,{size:21})],alignment:AlignmentType.LEFT,spacing:{after:35,line:360},keepLines:true}),
+          new Paragraph({children:[run(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{size:18,color:MUTED})],alignment:AlignmentType.LEFT,spacing:{after:0,line:360},keepLines:true})
+        ];
+        return new TableRow({cantSplit:true,children:[
+          cellFromParagraphs(descriptionParagraphs,{width:49,border:noBorder,margins:{top:95,bottom:95,left:40,right:100}}),
+          tcell(quantityUnit(item) || '—',{width:17,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}}),
+          tcell(window.FastTrackSettlement.itemMoney(item.claimedTotal),{width:17,align:AlignmentType.RIGHT,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}}),
+          tcell(window.FastTrackSettlement.itemMoney(item.assessedTotal),{width:17,align:AlignmentType.RIGHT,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}})
+        ]});
+      });
+      children.push(
+        ...(title?[heading(title)]:[]),
+        ...(introduction?[para(introduction)]:[]),
+        damages.length
+          ? new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4445,1542,1542,1543],borders:noBorder,rows:[indemnityHeader,...indemnityDataRows]})
+          : para('Nenhum item cadastrado.',{alignment:AlignmentType.LEFT})
+      );
+
+      for (const note of calc.pending || []) children.push(...narrativeParagraphs(`Pendência da apuração: ${note}`));
+      const summaryTopBorder = horizontalBorder({top:true});
+      const summaryRows = [
+        ['Total de Prejuízos Reclamados',window.FastTrackSettlement.money(calc.totalClaimed),false,true],
+        ['Total de Prejuízos Apurados',window.FastTrackSettlement.money(calc.totalAssessed),false,false],
+        ['Franquia contratual',window.FastTrackPolicies.money(calc.deductible),false,false],
+        ['Prejuízo Indenizável',window.FastTrackPolicies.money(calc.net),true,false]
+      ].map(([label,value,highlight,first]) => new TableRow({cantSplit:true,children:[
+        tcell(label,{width:72,keepNext:!highlight,align:AlignmentType.LEFT,bold:highlight,border:first ? summaryTopBorder : noBorder,size:22,color:highlight ? BLUE : BLACK,margins:{top:first ? 115 : 70,bottom:70,left:0,right:80}}),
+        tcell(value,{width:28,keepNext:!highlight,align:AlignmentType.RIGHT,bold:true,border:first ? summaryTopBorder : noBorder,size:22,color:highlight ? BLUE : BLACK,margins:{top:first ? 115 : 70,bottom:70,left:80,right:0}})
+      ]}));
+      // Separate adjacent tables so Word does not repeat the damage header above totals.
+      children.push(new Paragraph({spacing:{before:0,after:0,line:1},keepNext:true}));
+      children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:summaryRows}));
+      return children;
+    }
+
 
     function riskCardTable(model) {
       const red='BB000B',edge={style:BorderStyle.SINGLE,color:BLACK,size:4},rule={style:BorderStyle.SINGLE,color:'BBBBBB',size:4};
@@ -321,8 +369,8 @@
       ]
     });
     children.push(
-      new Paragraph({children:[new TextRun({text:coverTitle,font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:360},keepLines:true}),
-      new Paragraph({children:[new TextRun({text:'RISCOS NOMEADOS EMPRESARIAL',font:'Arial Black',size:48,bold:true,color:BLUE,characterSpacing:-10})],alignment:AlignmentType.LEFT,spacing:{before:0,after:420,line:360},keepLines:true}),
+      new Paragraph({children:[new TextRun({text:coverTitle,font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:240},keepNext:true,keepLines:true}),
+      new Paragraph({children:[new TextRun({text:'RISCOS NOMEADOS EMPRESARIAL',font:'Arial Black',size:48,bold:true,color:BLUE,characterSpacing:-10})],alignment:AlignmentType.LEFT,spacing:{before:0,after:420,line:240},keepLines:true}),
       claimTable,
       new Paragraph({spacing:{after:180,line:20}}),
       metaTable,
@@ -331,7 +379,7 @@
 
     if (compose) {
       if(!includeCover)children.length=0;
-      children.push(...await compose({state,d,para,heading,subheading,narrativeParagraphs,caption,run,tcell,cellFromParagraphs,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline}));
+      children.push(...await compose({state,d,para,heading,subheading,narrativeParagraphs,caption,run,tcell,cellFromParagraphs,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline,settlementTable}));
     } else {
     // Conteúdo técnico inicial
     const technical = [heading('1. LOCAL DO SINISTRO'),para('Trata-se de propriedade rural destinada a engorda de animais (matérias-primas) do segurado.')];
@@ -404,49 +452,7 @@
     children.push(...documentaryChildren);
     children.push(heading('5. PARECER DO REGULADOR'),...narrativeParagraphs(f.regulatorOpinion || ''));
 
-    // Demonstrativo sem grades: descrição, quantidade, reclamado e apurado
-    const damages = state.damages || [];
-    const indemnityHeaderBorder = horizontalBorder({bottom:true});
-    const indemnityHeader = new TableRow({tableHeader:true,cantSplit:true,children:[
-      tcell('Descrição',{width:49,bold:true,align:AlignmentType.LEFT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:100}}),
-      tcell('Quantidade / unidade',{width:17,bold:true,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}}),
-      tcell('Valor reclamado',{width:17,bold:true,align:AlignmentType.RIGHT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}}),
-      tcell('Valor apurado',{width:17,bold:true,align:AlignmentType.RIGHT,border:indemnityHeaderBorder,size:20,margins:{top:60,bottom:100,left:40,right:40}})
-    ]});
-    const indemnityDataRows = damages.map((item) => {
-      const descriptionParagraphs = [
-        new Paragraph({children:[run(item.description,{size:21})],alignment:AlignmentType.LEFT,spacing:{after:35,line:360},keepLines:true}),
-        new Paragraph({children:[run(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{size:18,color:MUTED})],alignment:AlignmentType.LEFT,spacing:{after:0,line:360},keepLines:true})
-      ];
-      return new TableRow({cantSplit:true,children:[
-        cellFromParagraphs(descriptionParagraphs,{width:49,border:noBorder,margins:{top:95,bottom:95,left:40,right:100}}),
-        tcell(quantityUnit(item) || '—',{width:17,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}}),
-        tcell(window.FastTrackSettlement.itemMoney(item.claimedTotal),{width:17,align:AlignmentType.RIGHT,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}}),
-        tcell(window.FastTrackSettlement.itemMoney(item.assessedTotal),{width:17,align:AlignmentType.RIGHT,border:noBorder,size:20,margins:{top:95,bottom:95,left:40,right:40}})
-      ]});
-    });
-    children.push(
-      heading('6. DEMONSTRATIVO DE INDENIZAÇÃO'),
-      para('Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.'),
-      damages.length
-        ? new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4445,1542,1542,1543],borders:noBorder,rows:[indemnityHeader,...indemnityDataRows]})
-        : para('Nenhum item cadastrado.',{alignment:AlignmentType.LEFT})
-    );
-
-    for (const note of calc.pending || []) children.push(...narrativeParagraphs(`Pendência da apuração: ${note}`));
-    const summaryTopBorder = horizontalBorder({top:true});
-    const summaryRows = [
-      ['Total de Prejuízos Reclamados',window.FastTrackSettlement.money(calc.totalClaimed),false,true],
-      ['Total de Prejuízos Apurados',window.FastTrackSettlement.money(calc.totalAssessed),false,false],
-      ['Franquia contratual',window.FastTrackPolicies.money(calc.deductible),false,false],
-      ['Prejuízo Indenizável',window.FastTrackPolicies.money(calc.net),true,false]
-    ].map(([label,value,highlight,first]) => new TableRow({cantSplit:true,children:[
-      tcell(label,{width:72,keepNext:!highlight,align:AlignmentType.LEFT,bold:highlight,border:first ? summaryTopBorder : noBorder,size:22,color:highlight ? BLUE : BLACK,margins:{top:first ? 115 : 70,bottom:70,left:0,right:80}}),
-      tcell(value,{width:28,keepNext:!highlight,align:AlignmentType.RIGHT,bold:true,border:first ? summaryTopBorder : noBorder,size:22,color:highlight ? BLUE : BLACK,margins:{top:first ? 115 : 70,bottom:70,left:80,right:0}})
-    ]}));
-    // Separate adjacent tables so Word does not repeat the damage header above totals.
-    children.push(new Paragraph({spacing:{before:0,after:0,line:1},keepNext:true}));
-    children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:summaryRows}));
+    children.push(...settlementTable({title:'6. DEMONSTRATIVO DE INDENIZAÇÃO',introduction:'Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.'}));
 
     // Encerramento
     const other = window.FastTrackReportRefinements.otherInsuranceText(f);
