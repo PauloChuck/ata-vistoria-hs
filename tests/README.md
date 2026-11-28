@@ -1,5 +1,9 @@
 # Validação da consulta de cooperados
 
+## Revisão 0639.10 — Excel de apuração e faturamento
+
+`node tests/billing.browser.cjs` confere a geração do XLSM e o modelo privado persistido. Informe `FT_BROWSER`, `FT_BILLING_MODEL` e `FT_OUT`, mantendo modelo e saídas fora do checkout. Os testes unitários `billing.test.cjs` usam faixas sintéticas. Detalhes e mapeamento em `docs/faturamento-excel-0639-10.md`.
+
 ## Revisão 0639.9 — associação após selecionar o local
 
 `node tests/local-policy.browser.cjs` confere a associação por base/atividade/vigência, ausência e multiplicidade de contratos, escolha manual, versão salva, instalações, VRs e quatro exportações Word/PDF. Use `FT_BROWSER`, `FT_DOCX_LIB` e `FT_OUT` fora do repositório. A seleção principal substitui contratos incompatíveis; pesquisar ou adicionar instalações não aplica apólices. Detalhes em `docs/local-policy-0639-9.md`.

@@ -6,6 +6,7 @@ test-results/
 playwright-report/
 *.pdf
 *.docx
+*.xlsm
 *cadastro-referencia*.json
 Backup_privado*.json
 Preferencia_privada*.json
