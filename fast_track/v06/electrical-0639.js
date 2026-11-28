@@ -2,7 +2,9 @@
 (function(root) {
   'use strict';
   const TYPE = 'electrical';
-  const TEXT_KEYS = ['occurrenceNarrative','occurrenceNarrativeMode','occurrenceNarrativeDate','inspectionNarrative','inspectionNarrativeMode','inspectionNarrativeDate','documentaryNarrative','regulatorOpinion'];
+  const TEXT_KEYS = ['occurrenceNarrative','occurrenceNarrativeMode','occurrenceNarrativeDate','inspectionNarrative','inspectionNarrativeMode','inspectionNarrativeDate','documentaryNarrative','regulatorOpinion','regulatorOpinionMode'];
+  const OPINION = 'Mediante exposto e com base nas informações acima citadas, análise dos danos em vistoria e informações contidas em laudo técnico apresentado, indicamos o deferimento do processo, enquadrando-o na cobertura de DANOS ELÉTRICOS contratada na apólice vigente.';
+  const DOCUMENTS = ['Apólice de Seguros','Ata de Vistoria assinada','Laudos / Orçamentos / Notas Fiscais','Formulário PF Sompo','Comprovante de endereço','Documento do Segurado','Dados Bancários','Termo de Aviso à Concessionária e Protocolo de Reclamação'];
   const DOCUMENTARY = 'Conforme laudo técnico apresentado pela empresa reparadora, os danos aos equipamentos estão relacionados à sobretensão na rede da concessionária.';
   const SALVAGE = 'Os remanescentes do sinistro não possuem valor comercial de revenda e/ou possibilidade de reutilização.';
   const RECOVERY = 'Indicamos a verificação da possibilidade de ressarcimento contra a concessionária de energia elétrica.';
@@ -19,7 +21,7 @@
   const date = iso => validDate(iso) ? iso.split('-').reverse().join('/') : '';
   const longDate = iso => root.FastTrackV06Report?.longDate?.(iso) || date(iso);
   function defaults() {
-    return {inspectionMode:'presencial',propertyDescription:'',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
+    return {inspectionMode:'presencial',propertyDescription:'',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documentsList:DOCUMENTS.join('\n'),documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
   }
   function ensure(state) {
     state.reportType=isElectrical(state)?TYPE:'contingency';
@@ -55,7 +57,7 @@
     state.fields.occurrenceNarrativeMode='default';syncAutomatic(state);return true;
   }
   function newNarratives(fields,electrical) {
-    return {occurrenceNarrative:defaultText('occurrence',fields,electrical),occurrenceNarrativeMode:'default',occurrenceNarrativeDate:fields.lossDate || '',inspectionNarrative:defaultText('inspection',fields,electrical),inspectionNarrativeMode:'default',inspectionNarrativeDate:fields.inspectionDate || '',documentaryNarrative:DOCUMENTARY,regulatorOpinion:''};
+    return {occurrenceNarrative:defaultText('occurrence',fields,electrical),occurrenceNarrativeMode:'default',occurrenceNarrativeDate:fields.lossDate || '',inspectionNarrative:defaultText('inspection',fields,electrical),inspectionNarrativeMode:'default',inspectionNarrativeDate:fields.inspectionDate || '',documentaryNarrative:DOCUMENTARY,regulatorOpinion:OPINION,regulatorOpinionMode:'default'};
   }
   function switchType(state,type,contingencyDefaults) {
     ensure(state); const next=type===TYPE?TYPE:'contingency';
@@ -70,7 +72,15 @@
         state.fields[kind+'NarrativeDate']=state.fields[key] || '';
       }
     }
+    if(next===TYPE)initializeOpinion(state);
     return true;
+  }
+  function initializeOpinion(state) {
+    const f=state.fields;
+    if(!clean(f.regulatorOpinion) && f.regulatorOpinionMode!=='custom'){f.regulatorOpinion=OPINION;f.regulatorOpinionMode='default';}
+  }
+  function documentList(state) {
+    return String(state.electrical?.documentsList ?? DOCUMENTS.join('\n')).split(/\r?\n/).map(line=>line.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean);
   }
   function normalize(state) {
     ensure(state);
@@ -81,6 +91,7 @@
         state.fields[kind+'Narrative']=defaultText(kind,state.fields,state.electrical);
         state.fields[kind+'NarrativeDate']=state.fields[kind==='occurrence'?'lossDate':'inspectionDate'] || '';
       }
+      initializeOpinion(state);
       syncAutomatic(state);
     }
     return state;
@@ -132,7 +143,7 @@
       {kind:'declarant',name:t.name,document:t.document}
     ];
   }
-  const api={TYPE,TEXT_KEYS,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termData,termErrors,termBlocks,validDate,date};
+  const api={TYPE,TEXT_KEYS,OPINION,DOCUMENTS,documentList,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termData,termErrors,termBlocks,validDate,date};
   root.FastTrackElectrical=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

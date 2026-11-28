@@ -4,16 +4,9 @@
   const oldHTML=R.buildHTML,oldContents=R.buildContents,oldInspection=R.effectiveInspectionText;
   R.effectiveInspectionText=s=>E.isElectrical(s)?String(s.fields?.inspectionNarrative ?? ''):oldInspection(s);
   const section=(title,text)=>({kind:'text',title,text:String(text ?? '')});
-  const totals=state=>{
-    const c=R.calculate(state),m=window.FastTrackSettlement.money;
-    return [['Total de Prejuízos Reclamados',m(c.totalClaimed)],['Total de Prejuízos Apurados',m(c.totalAssessed)],['Franquia contratual',m(c.deductible)],['Prejuízo Indenizável',m(c.net)]];
-  };
   function blocks(state) {
     const f=state.fields,e=state.electrical || E.defaults(),damage=state.damages || [];
     const documents=(e.documents || []).filter(d=>d.metadata?.used!==false && d.dataUrl);
-    const list=E.attachments(state);
-    if(state.map?.dataUrl)list.push('Imagem de localização da propriedade');
-    (state.photos || []).filter(x=>x.dataUrl).forEach((p,i)=>list.push('Fotografia '+(i+1)+(p.caption?' — '+p.caption:'')));
     let figure=(state.photos || []).filter(x=>x.dataUrl).length;
     const result=[
       section('1. PROPRIEDADE RURAL RECLAMADA / LOCAL DO SINISTRO',e.propertyDescription),
@@ -36,15 +29,13 @@
     }
     result.push(
       section('5. PARECER DO REGULADOR',f.regulatorOpinion),
-      {kind:'table',title:'6. DEMONSTRATIVO DOS PREJUÍZOS',headers:['Descrição','Quantidade / unidade','Valor reclamado','Valor apurado'],widths:[49,17,17,17],rows:damage.map(i=>[i.description || '',[i.quantity,i.unit].filter(Boolean).join(' '),window.FastTrackSettlement.itemMoney(i.claimedTotal),window.FastTrackSettlement.itemMoney(i.assessedTotal)])},
-      ...R.calculate(state).pending.map(text=>section('','Pendência da apuração: '+text)),
-      {kind:'table',rows:totals(state),widths:[72,28],summary:true},
+      {kind:'settlement',title:'6. DEMONSTRATIVO DOS PREJUÍZOS'},
       section('7. SINISTROS ANTERIORES',E.priorText(e)),
       section('8. SALVADOS',E.salvageText(e)),
       section('9. RESSARCIMENTO',e.recoveryOpinion),
       {kind:'indemnity',title:'10. QUADRO DE INDENIZAÇÃO',image:window.FastTrackIndemnityImage.create(state)},
       section('11. DECLARAÇÃO SOBRE OUTROS SEGUROS',window.FastTrackReportRefinements.otherInsuranceText(f)),
-      {kind:'list',title:'12. DOCUMENTOS ANEXOS',items:list},
+      {kind:'list',title:'12. DOCUMENTOS ANEXOS',items:E.documentList(state)},
       {kind:'table',title:'13. CRONOLOGIA',rows:E.chronology(state),widths:[72,28],keep:true},
       section('14. ENCERRAMENTO',''),
       {kind:'signatures'}
@@ -66,7 +57,14 @@
           else if(b.rows.length)p.addRecordList({prefix,continuationPrefix:prefix,rows:b.rows.map(row=>tableRow(row,b.widths,{term})),wrapClass:'electrical-report-table'});
           else p.add(prefix);
         }
-        else if(b.kind==='list')p.addList({prefix:h(b.title),continuationPrefix:h(b.title),rows:b.items.map(x=>'<li>'+esc(x)+'</li>')});
+        else if(b.kind==='settlement') {
+          const prefix=h(b.title)+L.indemnityHeader;
+          p.addRecordList({prefix,continuationPrefix:prefix,rows:(state.damages || []).map(item=>L.indemnityRow(item,state)),wrapClass:'indemnity-clean-body'});
+          const calc=R.calculate(state);
+          for(const note of calc.pending || [])p.addTextSection('','Pendência da apuração: '+note);
+          p.add(L.financialSummary(calc));
+        }
+        else if(b.kind==='list'){if(b.items.length)p.addList({prefix:h(b.title),continuationPrefix:h(b.title),rows:b.items.map(x=>'<li>'+esc(x)+'</li>')});else p.addTextSection(h(b.title),'Nenhum documento relacionado.');}
         else if(b.kind==='equipment') {
           p.add(h(b.title),{keepWithNext:'<p class="doc-text">Equipamento</p>'});
           for(const item of b.items)p.addTextSection('<div class="doc-subsection">'+esc([item.quantity,item.unit,item.description].filter(Boolean).join(' '))+'</div>',[item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n'));
@@ -101,25 +99,26 @@
   R.buildContents=buildContents;
   R.buildHTML=(state,opts)=>E.isElectrical(state)?htmlPages(buildContents(state)):oldHTML(state,opts);
   async function composeWord(ctx,entries,{term=false}={}) {
-    const {state,d,para,heading,narrativeParagraphs,caption,run,tcell,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline}=ctx;
+    const {state,d,para,heading,narrativeParagraphs,caption,run,tcell,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline,settlementTable}=ctx;
     const {Paragraph,ImageRun,Table,TableRow,TableCell,WidthType,TableLayoutType,AlignmentType,VerticalAlign,HeightRule}=d,children=[];
     const imageParagraph=async(dataUrl,maxW,maxH,border=true)=>{
       const image=await canvasBytes(dataUrl,2200,3000),scale=Math.min(maxW/image.width,maxH/image.height,1);
       return new Paragraph({children:[new ImageRun({data:image.data,type:'png',...(border?{outline:attachmentOutline}:{}),transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:80},keepNext:true,keepLines:true});
     };
     for(const b of entries) {
-      if(b.title)children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:80,after:80,line:360,keepNext:true,keepLines:true}):heading(b.title));
+      if(b.title && b.kind!=='settlement')children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:80,after:80,line:360,keepNext:true,keepLines:true}):heading(b.title));
       if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{line:360,after:0,keepLines:true})):narrativeParagraphs(b.text)));
       else if(b.kind==='table') {
         const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:21,margins:{top:term?0:80,bottom:term?0:80,left:50,right:50}}));
         children.push(new Paragraph({spacing:{after:0,line:1},keepNext:true}));
         children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:b.widths.map(w=>Math.round(w*90.72)),borders:noBorder,rows:[...(b.headers?[new TableRow({cantSplit:true,tableHeader:true,children:cells(b.headers,true,0)})]:[]),...b.rows.map((row,i)=>new TableRow({cantSplit:true,children:cells(row,false,i)}))]}));
       }
-      else if(b.kind==='list')children.push(...(b.items.length?b.items.map((v,i)=>para((i+1)+'. '+v)): [para('Nenhum documento anexado.')]));
+      else if(b.kind==='settlement')children.push(...settlementTable({title:b.title}));
+      else if(b.kind==='list')children.push(...(b.items.length?b.items.map((v,i)=>para((i+1)+'. '+v,{alignment:AlignmentType.LEFT,indent:{left:360,hanging:360},after:40,keepLines:true})): [para('Nenhum documento relacionado.')]));
       else if(b.kind==='equipment')for(const item of b.items)children.push(para([item.quantity,item.unit,item.description].filter(Boolean).join(' '),{bold:true,keepNext:true}),...narrativeParagraphs([item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n')));
       else if(b.kind==='indemnity') {
         const image=await canvasBytes(b.image.dataUrl,2200,3000),width=604;
-        children.push(new Paragraph({children:[new ImageRun({data:image.data,type:'png',altText:{title:'Quadro de indenização',description:b.image.alt,name:'Quadro de indenização'},transformation:{width,height:Math.round(width*image.height/image.width)}})],spacing:{before:0,after:120},keepLines:true}));
+        children.push(new Paragraph({children:[new ImageRun({data:image.data,type:'png',outline:attachmentOutline,altText:{title:'Quadro de indenização',description:b.image.alt,name:'Quadro de indenização'},transformation:{width,height:Math.round(width*image.height/image.width)}})],spacing:{before:0,after:120},keepLines:true}));
       }
       else if(b.kind==='map' && state.map?.dataUrl)children.push(await imageParagraph(state.map.dataUrl,490,340),caption('Localização da propriedade sinistrada.'));
       else if(b.kind==='risk'){const card=window.FastTrackRiskCard.data(state);if(card)children.push(...riskCardTable(card));}

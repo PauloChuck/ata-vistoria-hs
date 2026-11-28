@@ -10,7 +10,7 @@
   const clean = (value) => String(value == null ? '' : value).trim();
   const quantityUnit = (item) => [clean(item?.quantity), clean(item?.unit)].filter(Boolean).join(' ');
   const ageText = (item) => {
-    const age = [clean(item?.age), clean(item?.ageUnit)].filter(Boolean).join(' ');
+    const age = clean(item?.age) ? [clean(item.age), clean(item.ageUnit)].filter(Boolean).join(' ') : '';
     return age ? `Idade: ${age}` : 'Idade: não informada';
   };
   const assessedMoney = item => window.FastTrackSettlement.itemMoney(item?.assessedTotal);
@@ -78,6 +78,13 @@
       ${rows.map(([label,date]) => `<div class="chronology-clean-row" role="row"><div role="cell">${esc(label)}</div><div role="cell">${esc(date)}</div></div>`).join('')}
     </div>`;
   }
+
+  const indemnityHeader = `<div class="indemnity-clean-head" role="row">
+        <div role="columnheader">Descrição</div>
+        <div role="columnheader">Quantidade / unidade</div>
+        <div role="columnheader">Valor reclamado</div>
+        <div role="columnheader">Valor apurado</div>
+      </div>`;
 
   function financialSummary(calc) {
     return `<div class="financial-summary-clean">
@@ -381,12 +388,6 @@
 
       paginator.addTextSection('<div class="doc-section">5. PARECER DO REGULADOR</div>',f.regulatorOpinion || '','<div class="doc-section">5. PARECER DO REGULADOR — CONTINUAÇÃO</div>');
 
-      const indemnityHeader = `<div class="indemnity-clean-head" role="row">
-        <div role="columnheader">Descrição</div>
-        <div role="columnheader">Quantidade / unidade</div>
-        <div role="columnheader">Valor reclamado</div>
-        <div role="columnheader">Valor apurado</div>
-      </div>`;
       const indemnityPrefix = `<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO</div>
         <p class="doc-text">Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.</p>
         ${indemnityHeader}`;
@@ -435,7 +436,7 @@
     return contents.map((page,index) => reportPage(page.html,index + 1,contents.length,{first:page.first,draft})).join('');
   }
 
-  window.FastTrackLayoutTools={createFlowPaginator,reportPage,buildCover,photoRowContent,financialSummary,indemnityRow};
+  window.FastTrackLayoutTools={createFlowPaginator,reportPage,buildCover,photoRowContent,financialSummary,indemnityRow,indemnityHeader};
   REPORT.buildContents = buildContents;
   REPORT.buildHTML = buildHTML;
 })();
