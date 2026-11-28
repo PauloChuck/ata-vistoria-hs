@@ -55,7 +55,7 @@
     setTimeout(() => URL.revokeObjectURL(url),60000);
   }
 
-  async function exportDocx(state,{draft = false} = {}) {
+  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track"} = {}) {
     const d = requireDocx();
     const {
       Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,
@@ -227,6 +227,43 @@
     });
     const footer = new Footer({children:[footerInfoTable,footerPageNumber]});
 
+    async function photoSections() {
+      const children=[];
+    // Complete pairs flow naturally after the damage list and before section 4.2.
+    // Shared 70 mm minimum geometry prevents a fourth pair on an institutional page.
+    const photos = (state.photos || []).filter((photo) => photo.dataUrl);
+    if (photos.length) {
+      const rows = [];
+      for (const row of window.FastTrackReportRefinements.photoRows(photos)) {
+        const cells = [];
+        for (let c = 0; c < 2; c += 1) {
+          if(c) cells.push(new TableCell({children:[new Paragraph({spacing:{after:0}})],width:{size:568,type:WidthType.DXA},borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}}));
+          const entry = row.cells[c];
+          if (!entry) { cells.push(new TableCell({children:[new Paragraph({spacing:{after:0}})],width:{size:4252,type:WidthType.DXA},borders:noBorder})); continue; }
+          const {photo,lines} = entry;
+          const image = await canvasBytes(photo.dataUrl,1000,850,{background:'#ffffff'});
+          const scale = Math.min(75*96/25.4/image.width,row.imageMm*96/25.4/image.height,1);
+          const imageFrame=new Table({width:{size:4252,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4252],borders:noBorder,rows:[new TableRow({cantSplit:true,height:{value:Math.round(row.imageMm*1440/25.4),rule:HeightRule.ATLEAST},children:[new TableCell({
+            verticalAlign:VerticalAlign.CENTER,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0},
+            children:[new Paragraph({children:[new ImageRun({data:image.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.floor(image.width*scale)),height:Math.max(1,Math.floor(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:0,line:240},keepLines:true})]
+          })]})]});
+          cells.push(new TableCell({
+            width:{size:4252,type:WidthType.DXA},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{top:0,bottom:284,left:0,right:0},
+            children:[
+              imageFrame,
+              new Paragraph({children:lines.map((line,index)=>run(line,{size:20,color:CAPTION_BLUE,break:index ? 1 : undefined})),alignment:AlignmentType.CENTER,spacing:{before:113,line:240,after:0},keepLines:true})
+            ]
+          }));
+        }
+        rows.push(new TableRow({cantSplit:true,children:cells}));
+      }
+      children.push(new Paragraph({children:[run('REGISTRO FOTOGRÁFICO',{font:'Arial Black',size:28,bold:true})],spacing:{before:150,after:300,line:360},keepNext:true,keepLines:true}));
+      children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4252,568,4252],borders:noBorder,rows}));
+    }
+
+      return children;
+    }
+
     const children = [];
 
     // Capa institucional preservada
@@ -286,7 +323,7 @@
       ]
     });
     children.push(
-      new Paragraph({children:[new TextRun({text:'RELATÓRIO DE CONTINGÊNCIA',font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:240},keepLines:true}),
+      new Paragraph({children:[new TextRun({text:coverTitle,font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:240},keepLines:true}),
       new Paragraph({children:[new TextRun({text:'RISCOS NOMEADOS EMPRESARIAL',font:'Arial Black',size:48,bold:true,color:BLUE,characterSpacing:-10})],alignment:AlignmentType.LEFT,spacing:{before:0,after:420,line:240},keepLines:true}),
       claimTable,
       new Paragraph({spacing:{after:180,line:20}}),
@@ -294,6 +331,10 @@
       pageBreak()
     );
 
+    if (compose) {
+      if(!includeCover)children.length=0;
+      children.push(...await compose({state,d,para,heading,subheading,narrativeParagraphs,caption,run,tcell,cellFromParagraphs,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline}));
+    } else {
     // Conteúdo técnico inicial
     const technical = [heading('1. LOCAL DO SINISTRO'),para('Trata-se de propriedade rural destinada a engorda de animais (matérias-primas) do segurado.')];
     if (state.map?.dataUrl) {
@@ -334,37 +375,7 @@
     } else technical.push(para('Nenhum item cadastrado.',{alignment:AlignmentType.LEFT}));
     children.push(...technical);
 
-    // Complete pairs flow naturally after the damage list and before section 4.2.
-    // Shared 70 mm minimum geometry prevents a fourth pair on an institutional page.
-    const photos = (state.photos || []).filter((photo) => photo.dataUrl);
-    if (photos.length) {
-      const rows = [];
-      for (const row of window.FastTrackReportRefinements.photoRows(photos)) {
-        const cells = [];
-        for (let c = 0; c < 2; c += 1) {
-          if(c) cells.push(new TableCell({children:[new Paragraph({spacing:{after:0}})],width:{size:568,type:WidthType.DXA},borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}}));
-          const entry = row.cells[c];
-          if (!entry) { cells.push(new TableCell({children:[new Paragraph({spacing:{after:0}})],width:{size:4252,type:WidthType.DXA},borders:noBorder})); continue; }
-          const {photo,lines} = entry;
-          const image = await canvasBytes(photo.dataUrl,1000,850,{background:'#ffffff'});
-          const scale = Math.min(75*96/25.4/image.width,row.imageMm*96/25.4/image.height,1);
-          const imageFrame=new Table({width:{size:4252,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4252],borders:noBorder,rows:[new TableRow({cantSplit:true,height:{value:Math.round(row.imageMm*1440/25.4),rule:HeightRule.ATLEAST},children:[new TableCell({
-            verticalAlign:VerticalAlign.CENTER,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0},
-            children:[new Paragraph({children:[new ImageRun({data:image.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.floor(image.width*scale)),height:Math.max(1,Math.floor(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:0,line:240},keepLines:true})]
-          })]})]});
-          cells.push(new TableCell({
-            width:{size:4252,type:WidthType.DXA},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{top:0,bottom:284,left:0,right:0},
-            children:[
-              imageFrame,
-              new Paragraph({children:lines.map((line,index)=>run(line,{size:20,color:CAPTION_BLUE,break:index ? 1 : undefined})),alignment:AlignmentType.CENTER,spacing:{before:113,line:240,after:0},keepLines:true})
-            ]
-          }));
-        }
-        rows.push(new TableRow({cantSplit:true,children:cells}));
-      }
-      children.push(new Paragraph({children:[run('REGISTRO FOTOGRÁFICO',{font:'Arial Black',size:28,bold:true})],spacing:{before:150,after:300,line:360},keepNext:true,keepLines:true}));
-      children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[4252,568,4252],borders:noBorder,rows}));
-    }
+    children.push(...await photoSections());
 
     // Levantamentos documentais e anexos — seção 4.2
     const documentaryChildren = [subheading('4.2 LEVANTAMENTOS DOCUMENTAIS'),...(compact(f.documentaryNarrative) ? narrativeParagraphs(f.documentaryNarrative) : [])];
@@ -489,10 +500,12 @@
     closing.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:signatureCells})]}));
     children.push(...closing);
 
+    }
+
     const doc = new Document({
       creator:'Horizon Servitas',
       features:{updateFields:true},
-      title:'Relatório Fast Track de Contingência',
+      title:coverTitle,
       description:'Relatório gerado pelo aplicativo Fast Track',
       styles:{default:{document:{run:{font:'Arial',size:22,color:BLACK},paragraph:{spacing:{line:360,after:160}}}}},
       sections:[{
@@ -503,7 +516,7 @@
       }]
     });
     const blob = await Packer.toBlob(doc);
-    download(blob,`Relatorio_Fast_Track_${safeName(f.insurerClaim || f.hsClaim || f.claimantName)}.docx`);
+    download(blob,`${filenamePrefix}_${safeName(f.insurerClaim || f.hsClaim || f.claimantName)}.docx`);
   }
 
   window.FastTrackV06Word = {exportDocx};

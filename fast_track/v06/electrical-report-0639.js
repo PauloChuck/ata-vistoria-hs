@@ -1,0 +1,142 @@
+(() => {
+  'use strict';
+  const E=window.FastTrackElectrical,R=window.FastTrackV06Report,L=window.FastTrackLayoutTools,esc=R.esc;
+  const oldHTML=R.buildHTML,oldContents=R.buildContents,oldInspection=R.effectiveInspectionText;
+  R.effectiveInspectionText=s=>E.isElectrical(s)?String(s.fields?.inspectionNarrative ?? ''):oldInspection(s);
+  const section=(title,text)=>({kind:'text',title,text:String(text ?? '')});
+  const totals=state=>{
+    const c=R.calculate(state),m=window.FastTrackSettlement.money;
+    return [['Total de Prejuízos Reclamados',m(c.totalClaimed)],['Total de Prejuízos Apurados',m(c.totalAssessed)],['Franquia contratual',m(c.deductible)],['Prejuízo Indenizável',m(c.net)]];
+  };
+  function blocks(state) {
+    const f=state.fields,e=state.electrical || E.defaults(),damage=state.damages || [];
+    const documents=(e.documents || []).filter(d=>d.metadata?.used!==false && d.dataUrl);
+    const list=E.attachments(state);
+    if(state.map?.dataUrl)list.push('Imagem de localização da propriedade');
+    (state.photos || []).filter(x=>x.dataUrl).forEach((p,i)=>list.push('Fotografia '+(i+1)+(p.caption?' — '+p.caption:'')));
+    let figure=(state.photos || []).filter(x=>x.dataUrl).length;
+    const result=[
+      section('1. PROPRIEDADE RURAL RECLAMADA / LOCAL DO SINISTRO',e.propertyDescription),
+      {kind:'map'},{kind:'risk'},
+      section('2. DESCRIÇÃO DA OCORRÊNCIA PELO COOPERADO',f.occurrenceNarrative),
+      {kind:'table',title:'3. COBERTURA RECLAMADA',headers:['Cobertura','Limite de Indenização','Franquia'],rows:window.FastTrackPolicies.reportRows(state),widths:[40,30,30]},
+      section('4. APURAÇÕES DA REGULAÇÃO',''),
+      section('4.1 LEVANTAMENTOS EM VISTORIA',f.inspectionNarrative),
+      {kind:'equipment',title:'RELAÇÃO DOS EQUIPAMENTOS E DANOS',items:damage},
+      {kind:'photos'},
+      section('4.2 LEVANTAMENTOS DOCUMENTAIS',f.documentaryNarrative),
+      ...(e.technicalConclusion?[section('Conclusão apresentada pela assistência técnica',e.technicalConclusion)]:[])
+    ];
+    for(const doc of documents) {
+      const pages=(doc.pages || []).filter(p=>p.selected && p.dataUrl).sort((a,b)=>a.number-b.number);
+      if(pages.length) {
+        result.push(section('',E.documentLabel(doc,state)));
+        for(const p of pages)result.push({kind:'image',dataUrl:p.dataUrl,caption:'Figura '+(++figure)+' — '+(doc.metadata?.identification || doc.name)+' — página '+p.number,document:true});
+      }
+    }
+    result.push(
+      section('5. PARECER DO REGULADOR',f.regulatorOpinion),
+      {kind:'table',title:'6. DEMONSTRATIVO DOS PREJUÍZOS',headers:['Descrição','Quantidade / unidade','Valor reclamado','Valor apurado'],widths:[49,17,17,17],rows:damage.map(i=>[i.description || '',[i.quantity,i.unit].filter(Boolean).join(' '),window.FastTrackSettlement.itemMoney(i.claimedTotal),window.FastTrackSettlement.itemMoney(i.assessedTotal)])},
+      ...R.calculate(state).pending.map(text=>section('','Pendência da apuração: '+text)),
+      {kind:'table',rows:totals(state),widths:[72,28],summary:true},
+      section('7. SINISTROS ANTERIORES',E.priorText(e)),
+      section('8. SALVADOS',E.salvageText(e)),
+      section('9. RESSARCIMENTO',e.recoveryOpinion),
+      {kind:'table',title:'10. QUADRO DE INDENIZAÇÃO',rows:totals(state),widths:[72,28],summary:true},
+      section('11. DECLARAÇÃO SOBRE OUTROS SEGUROS',f.otherInsurance==='nao'?'O cooperado declara não possuir outros seguros contratados para os bens sinistrados.':f.otherInsurance==='sim'?'O cooperado declarou a existência de outro(s) seguro(s): '+(f.otherInsuranceDetails || ''):'Declaração sobre outros seguros não informada.'),
+      {kind:'list',title:'12. DOCUMENTOS ANEXOS',items:list},
+      {kind:'table',title:'13. CRONOLOGIA',rows:E.chronology(state),widths:[72,28],keep:true},
+      section('14. ENCERRAMENTO',''),
+      {kind:'signatures'}
+    );
+    return result;
+  }
+  function tableRow(values,widths,{header=false,summary=false,term=false}={}) {
+    return `<div class="electrical-report-row${header?' electrical-report-header':''}${summary?' electrical-summary-row':''}" style="grid-template-columns:${widths.map(w=>w+'fr').join(' ')}">${values.map((v,i)=>`<div style="text-align:${i===0?'left':summary?'right':'center'};${term?'padding:1.2mm 1.5mm':''}">${esc(v)}</div>`).join('')}</div>`;
+  }
+  function paginate(state,entries,{term=false}={}) {
+    const p=L.createFlowPaginator();
+    const h=title=>title?`<div class="doc-section"${term?' style="margin:4mm 0 2mm;font-size:12pt"':''}>${esc(title)}</div>`:'';
+    try {
+      for(const b of entries) {
+        if(b.kind==='text') {if(b.text)p.addTextSection(h(b.title),b.text);else if(b.title)p.add(h(b.title),{keepWithNext:'<p class="doc-text">Texto</p>'});}
+        else if(b.kind==='table') {
+          const header=b.headers?tableRow(b.headers,b.widths,{header:true,term}):'',prefix=h(b.title)+header;
+          if(b.summary || b.keep)p.add(prefix+b.rows.map(row=>tableRow(row,b.widths,{summary:b.summary})).join(''));
+          else if(b.rows.length)p.addRecordList({prefix,continuationPrefix:prefix,rows:b.rows.map(row=>tableRow(row,b.widths,{term})),wrapClass:'electrical-report-table'});
+          else p.add(prefix);
+        }
+        else if(b.kind==='list')p.addList({prefix:h(b.title),continuationPrefix:h(b.title),rows:b.items.map(x=>'<li>'+esc(x)+'</li>')});
+        else if(b.kind==='equipment') {
+          p.add(h(b.title),{keepWithNext:'<p class="doc-text">Equipamento</p>'});
+          for(const item of b.items)p.addTextSection('<div class="doc-subsection">'+esc([item.quantity,item.unit,item.description].filter(Boolean).join(' '))+'</div>',[item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n'));
+        }
+        else if(b.kind==='map' && state.map?.dataUrl)p.add(`<div class="map-report"><img src="${esc(state.map.dataUrl)}" style="object-fit:${state.map.fit || 'contain'};object-position:${Number(state.map.posX ?? 50)}% ${Number(state.map.posY ?? 50)}%"></div><p class="doc-caption">Localização da propriedade sinistrada.</p>`);
+        else if(b.kind==='risk') {
+          const view=window.FastTrackRiskCard,model=view.data(state);
+          for(const card of model?.cards || []) {
+            const rows=view.entries(card);let i=0;
+            while(i<rows.length){let n=1,html=count=>view.chunkHtml(card,rows.slice(i,i+count));if(!p.fits(html(1))&&!p.isEmpty())p.newPage();while(i+n<rows.length&&p.fits(html(n+1)))n++;p.add(html(n));i+=n;if(i<rows.length)p.newPage();}
+          }
+        }
+        else if(b.kind==='photos') {
+          const rows=window.FastTrackReportRefinements.photoRows((state.photos || []).filter(x=>x.dataUrl));let offset=0;
+          while(offset<rows.length) {const html=count=>`<div class="survey-photo-page">${offset===0?h('REGISTRO FOTOGRÁFICO'):''}${rows.slice(offset,offset+count).map(L.photoRowContent).join('')}</div>`;if(!p.fits(html(1))&&!p.isEmpty())p.newPage();let n=1;while(n<3&&offset+n<rows.length&&p.fits(html(n+1)))n++;p.add(html(n));offset+=n;if(offset<rows.length)p.newPage();}
+        }
+        else if(b.kind==='image')p.add(`<figure class="electrical-document-page"><div class="electrical-document-frame"><img src="${esc(b.dataUrl)}" alt="Página documental selecionada"></div><figcaption class="doc-caption">${esc(b.caption)}</figcaption></figure>`);
+        else if(b.kind==='signatures')p.add(window.FastTrackPresentation.signatureHtml(state));
+        else if(b.kind==='declarant')p.add(`<div class="electrical-declarant"><div>________________________________________</div><p>Assinatura do declarante</p><p>${esc(b.name)}<br>CPF/CNPJ: ${esc(b.document)}</p></div>`);
+      }
+      return p.finish().map(html=>({html}));
+    } finally {p.destroy();}
+  }
+  function buildContents(state) {
+    if(!E.isElectrical(state))return oldContents(state);
+    const cover=L.buildCover(state);
+    cover.html=cover.html.replace('RELATÓRIO DE CONTINGÊNCIA','RELATÓRIO DE REGULAÇÃO');
+    return [cover,...paginate(state,blocks(state))];
+  }
+  const htmlPages=pages=>pages.map((page,i)=>L.reportPage(page.html,i+1,pages.length,{first:page.first})).join('');
+  R.buildContents=buildContents;
+  R.buildHTML=(state,opts)=>E.isElectrical(state)?htmlPages(buildContents(state)):oldHTML(state,opts);
+  async function composeWord(ctx,entries,{term=false}={}) {
+    const {state,d,para,heading,narrativeParagraphs,caption,run,tcell,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline}=ctx;
+    const {Paragraph,ImageRun,Table,TableRow,TableCell,WidthType,TableLayoutType,AlignmentType,VerticalAlign,HeightRule}=d,children=[];
+    const imageParagraph=async(dataUrl,maxW,maxH,border=true)=>{
+      const image=await canvasBytes(dataUrl,2200,3000),scale=Math.min(maxW/image.width,maxH/image.height,1);
+      return new Paragraph({children:[new ImageRun({data:image.data,type:'png',...(border?{outline:attachmentOutline}:{}),transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:80},keepNext:true,keepLines:true});
+    };
+    for(const b of entries) {
+      if(b.title)children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:180,after:160,line:300,keepNext:true,keepLines:true}):heading(b.title));
+      if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{line:280,after:60,keepLines:true})):narrativeParagraphs(b.text)));
+      else if(b.kind==='table') {
+        const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:21,margins:{top:term?40:80,bottom:term?40:80,left:50,right:50}}));
+        children.push(new Paragraph({spacing:{after:0,line:1},keepNext:true}));
+        children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:b.widths.map(w=>Math.round(w*90.72)),borders:noBorder,rows:[...(b.headers?[new TableRow({cantSplit:true,tableHeader:true,children:cells(b.headers,true,0)})]:[]),...b.rows.map((row,i)=>new TableRow({cantSplit:true,children:cells(row,false,i)}))]}));
+      }
+      else if(b.kind==='list')children.push(...(b.items.length?b.items.map((v,i)=>para((i+1)+'. '+v)): [para('Nenhum documento anexado.')]));
+      else if(b.kind==='equipment')for(const item of b.items)children.push(para([item.quantity,item.unit,item.description].filter(Boolean).join(' '),{bold:true,keepNext:true}),...narrativeParagraphs([item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n')));
+      else if(b.kind==='map' && state.map?.dataUrl)children.push(await imageParagraph(state.map.dataUrl,490,340),caption('Localização da propriedade sinistrada.'));
+      else if(b.kind==='risk'){const card=window.FastTrackRiskCard.data(state);if(card)children.push(...riskCardTable(card));}
+      else if(b.kind==='photos')children.push(...await photoSections());
+      else if(b.kind==='image')children.push(await imageParagraph(b.dataUrl,600,790),caption(b.caption));
+      else if(b.kind==='signatures') {
+        const f=state.fields,cells=[];
+        children.push(para((f.reportCity || '')+', '+R.longDate(f.reportDate)+'.',{alignment:AlignmentType.RIGHT,keepNext:true}));
+        for(const role of ['regulator','claimant']) {
+          const person=window.FastTrackSignatures.identity(state,role),image=window.FastTrackSignatures.get(state,role);
+          const items=[...(image?[await imageParagraph(image,245,136,false)]:[para('',{before:600})]),para('________________________________',{alignment:AlignmentType.CENTER,keepNext:true}),para('Assinatura '+(role==='regulator'?'do regulador':'do cooperado/segurado'),{alignment:AlignmentType.CENTER,keepNext:true}),para(person.name,{alignment:AlignmentType.CENTER,keepNext:true}),para(person.cpf?'CPF: '+person.cpf:'',{alignment:AlignmentType.CENTER})];
+          cells.push(new TableCell({children:items,width:{size:50,type:WidthType.PERCENTAGE},borders:noBorder,verticalAlign:VerticalAlign.CENTER}));
+        }
+        children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:cells})]}));
+      }
+      else if(b.kind==='declarant')children.push(para('________________________________________',{before:term?220:500,after:40,line:260,keepNext:true}),para('Assinatura do declarante',{after:40,line:260,keepNext:true}),para(b.name,{after:40,line:260,keepNext:true}),para('CPF/CNPJ: '+b.document,{after:40,line:260}));
+    }
+    return children;
+  }
+  function exportWord(state){return window.FastTrackV06Word.exportDocx(state,{coverTitle:'RELATÓRIO DE REGULAÇÃO',filenamePrefix:'Relatorio_Danos_Eletricos',compose:ctx=>composeWord(ctx,blocks(state))});}
+  function exportTermWord(state){const errors=E.termErrors(state);if(errors.length)throw Error('Preencha: '+errors.join('; '));return window.FastTrackV06Word.exportDocx(state,{coverTitle:'TERMO DE AVISO À CONCESSIONÁRIA',filenamePrefix:'Termo_Aviso_Concessionaria',includeCover:false,compose:ctx=>composeWord(ctx,E.termBlocks(state),{term:true})});}
+  function termHTML(state){return htmlPages(paginate(state,E.termBlocks(state),{term:true}));}
+  window.FastTrackElectricalReport={blocks,buildContents,exportWord,exportTermWord,termHTML};
+})();
+
