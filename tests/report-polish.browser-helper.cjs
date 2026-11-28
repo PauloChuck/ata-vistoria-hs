@@ -9,7 +9,7 @@ module.exports=async({page,step,backup,restore,model,out})=>{
  await step(1);await page.locator('#lossDate').fill('2026-10-01');await step(2);assert.equal(await page.locator('#occurrenceNarrative').inputValue(),'Relato manual preservado.');
  page.removeAllListeners('dialog');page.on('dialog',d=>d.accept());await page.locator('[data-occurrence-choice="voltage"]').click();assert.match(await page.locator('#occurrenceNarrative').inputValue(),/01 de outubro de 2026, foram observadas variações de tensão/);
  const automatic=await backup();await restore(automatic);assert.equal(await page.locator('[data-occurrence-choice="voltage"]').getAttribute('aria-pressed'),'true');
- await step(7);await page.locator('[data-action="save-draft"]').click();await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);assert.equal((await backup()).electrical.occurrenceChoice,'voltage');
+ await step(7);await page.locator('[data-action="save-draft"]').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.includes('Rascunho salvo'));await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);assert.equal((await backup()).electrical.occurrenceChoice,'voltage');
  await step(1);await page.locator('#claimantName').fill('');await page.locator('#lossDate').fill('');await step(2);assert.doesNotMatch(await page.locator('#occurrenceNarrative').inputValue(),/\[|undefined|null/);
  await page.locator('#occurrenceNarrative').fill('');const blank=await backup();await restore(blank);await model('contingency');await model('electrical');assert.equal(await page.locator('#occurrenceNarrative').inputValue(),'');
  await restore(initial);

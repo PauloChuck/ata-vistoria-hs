@@ -394,7 +394,7 @@
     syncFieldsFromDom();
     if (step === 3) renderDamages();
     if (step === 4) electricalUI().refreshEquipmentLinks();
-    if (step === 7) renderReview();
+    if (step === 7) { renderReview(); electricalUI().renderTermPanel?.(); }
     qsa('.screen').forEach((section) => section.classList.toggle('active', section === screen));
     currentStep = step;
     qsa('#progress span').forEach((bar,index) => bar.classList.toggle('on',index < step));
@@ -681,6 +681,7 @@
       preview.innerHTML = dataUrl ? `<img src="${REPORT().attr(dataUrl)}" alt="Assinatura ${role==='regulator'?'do regulador':'do cooperado/segurado'}">` : '<span>Sem assinatura registrada</span>';
     }
     SIGNATURES().render();
+    electricalUI().renderTermSignature?.();
     if(!['regulator','claimant'].some(role=>state.signatureDetails?.[role]?.needsReview))$('signatureWarning').classList.add('hidden');
   }
 

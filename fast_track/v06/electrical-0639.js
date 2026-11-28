@@ -118,32 +118,84 @@
     const e=state.electrical || {};
     return [...(e.documents || []),...(e.utility?.attachments || []),...(state.documents || [])].filter(d=>d.dataUrl).map(d=>documentLabel(d,state));
   }
+  // Term choices are keyed by damage id and are independent of settlement data.
+  function termOptions(state) {
+    const u=state.electrical?.utility || {};
+    return u.term || {};
+  }
+  function termIdentity(state) {
+    const f=state.fields || {};
+    return [clean(f.claimantName).normalize('NFC').replace(/\s+/g,' ').toLocaleUpperCase('pt-BR'),clean(f.claimantCpf).replace(/\D/g,'')].join('|');
+  }
+  function prepareTerm(state) {
+    ensure(state);
+    const u=state.electrical.utility,identity=termIdentity(state);
+    u.term ||= {version:1,selectedIds:null,itemEdits:{},signatureMode:'current'};
+    const t=u.term;
+    // Keep old text in backups, but never apply another person's overrides/signature.
+    if(t.person && t.person!==identity) {
+      t.previousIdentity={person:t.person,declarantName:u.declarantName,declarantDocument:u.declarantDocument};
+      u.declarantName='';u.declarantDocument='';t.signatureMode='manual';
+    }
+    t.person=identity;t.itemEdits ||= {};
+    if(!Array.isArray(t.selectedIds))t.selectedIds=defaultTermIds(state);
+    t.selectedIds=[...new Set(t.selectedIds.map(String))];
+    return t;
+  }
+  function defaultTermIds(state) {
+    return equipment(state).filter(item=>['type','brand','model','serial','power','defect'].some(k=>clean(item.electrical?.[k]))).map(item=>String(item.id));
+  }
+  function termItems(state) {
+    const t=termOptions(state),ids=Array.isArray(t.selectedIds)?t.selectedIds:defaultTermIds(state);
+    return (state.damages || []).map(item=>{
+      const edit=t.itemEdits?.[item.id] || {},e=item.electrical || {};
+      return {id:String(item.id),selected:ids.includes(String(item.id)),quantity:[item.quantity,item.unit].filter(v=>clean(v)).join(' '),
+        original:clean(item.description),brandModel:[e.brand,e.model].filter(clean).join(' / '),linkedTo:e.equipmentId || '',
+        description:Object.hasOwn(edit,'description')?clean(edit.description):[item.description,[e.brand,e.model].filter(clean).join(' / ')].filter(clean).join(' — '),
+        damage:Object.hasOwn(edit,'damage')?clean(edit.damage):clean(e.defect)};
+    });
+  }
+  function termNarrative(state) {
+    const u=state.electrical?.utility || {},f=state.fields || {};
+    if(u.communicationMode==='custom')return String(u.communicationText ?? '');
+    const when=date(u.occurrenceDate || f.lossDate),story=clean(u.description) || clean(f.occurrenceNarrative);
+    return ['Prezados senhores,','Comunico a ocorrência'+(when?' de '+when:'')+' no local acima identificado e os danos relacionados a seguir.',story].filter(Boolean).join('\n');
+  }
   function termData(state) {
-    const f=state.fields || {},u=state.electrical?.utility || {},override=clean(u.declarantName);
-    return {name:override || clean(f.claimantName),document:override?clean(u.declarantDocument):clean(f.claimantCpf),address:clean(f.riskAddress),claim:clean(f.insurerClaim || f.hsClaim),utility:clean(u.name),unit:clean(u.unit),protocol:clean(u.protocol),protocolDate:u.protocolDate || '',occurrenceDate:u.occurrenceDate || f.lossDate || '',description:clean(u.description) || clean(f.occurrenceNarrative),city:clean(f.reportCity),issueDate:f.reportDate || '',response:clean(u.response),equipment:equipment(state).map(item=>({description:[item.quantity,item.unit,item.description].filter(clean).join(' '),damage:clean(item.electrical?.defect)}))};
+    const f=state.fields || {},u=state.electrical?.utility || {},options=termOptions(state);
+    const samePerson=!options.person || options.person===termIdentity(state),override=samePerson?clean(u.declarantName):'';
+    const name=override || clean(f.claimantName),document=samePerson?(override?clean(u.declarantDocument):clean(u.declarantDocument)||clean(f.claimantCpf)):clean(f.claimantCpf);
+    const personMatches=name.normalize('NFC').replace(/\s+/g,' ').toLocaleUpperCase('pt-BR')===clean(f.claimantName).normalize('NFC').replace(/\s+/g,' ').toLocaleUpperCase('pt-BR') && document.replace(/\D/g,'')===clean(f.claimantCpf).replace(/\D/g,'');
+    const signature=options.signatureMode!=='manual' && samePerson && personMatches?root.FastTrackSignatures?.get?.(state,'claimant'):null;
+    return {name,document,address:clean(f.riskAddress),claim:clean(f.insurerClaim),utility:clean(u.name),unit:clean(u.unit),protocol:clean(u.protocol),protocolDate:u.protocolDate || '',occurrenceDate:u.occurrenceDate || f.lossDate || '',description:termNarrative(state),city:clean(f.reportCity),issueDate:f.reportDate || '',response:clean(u.response),notes:clean(u.notes),signature:signature || null,equipment:termItems(state).filter(item=>item.selected)};
   }
   function termErrors(state) {
     const t=termData(state),errors=[];
-    for(const [k,label] of Object.entries({name:'Nome do declarante',document:'CPF/CNPJ do declarante',address:'Endereço da propriedade',claim:'Número do sinistro',utility:'Concessionária',unit:'Unidade consumidora',protocol:'Número do protocolo',description:'Descrição da comunicação',city:'Local de emissão'}))if(!t[k])errors.push(label);
+    for(const [k,label] of Object.entries({name:'Nome do declarante',document:'CPF/CNPJ do declarante',address:'Endereço da propriedade',claim:'Número do sinistro da seguradora',utility:'Concessionária',protocol:'Número do protocolo',description:'Texto da comunicação',city:'Local de emissão'}))if(!t[k])errors.push(label);
     if(t.document && ![11,14].includes(t.document.replace(/\D/g,'').length))errors.push('CPF/CNPJ do declarante com 11 ou 14 dígitos');
     for(const [k,label] of Object.entries({protocolDate:'Data do protocolo',occurrenceDate:'Data da ocorrência comunicada',issueDate:'Data de emissão'}))if(!validDate(t[k]))errors.push(label);
-    if(!t.equipment.length)errors.push('Relação dos equipamentos');
+    if(!t.equipment.length)errors.push('Seleção dos itens do termo');
+    t.equipment.forEach((item,i)=>{if(!item.description)errors.push('Descrição do item '+(i+1));if(!item.damage)errors.push('Dano ocasionado no item '+(i+1));});
     return errors;
   }
+  function termFilename(state) {
+    const t=termData(state),safe=v=>clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');
+    return ['Termo_Aviso_Concessionaria',safe(t.claim)||'Sinistro_nao_informado',safe(t.name)||'Declarante_nao_informado'].join('_');
+  }
   function termBlocks(state) {
-    const t=termData(state);
+    const t=termData(state),shown=v=>clean(v)||'Não informado';
     return [
       {kind:'text',title:'TERMO DE AVISO À CONCESSIONÁRIA',text:''},
-      {kind:'table',rows:[['Nome do declarante',t.name],['CPF/CNPJ',t.document],['Endereço',t.address],['Aviso de sinistro',t.claim],['Concessionária / unidade consumidora',[t.utility,t.unit].filter(clean).join(' / ')],['Protocolo',t.protocol],['Data do protocolo',date(t.protocolDate)],['Data da ocorrência comunicada',date(t.occurrenceDate)]],widths:[35,65]},
-      {kind:'text',title:'INFORMAÇÕES DO PROTOCOLO',text:'Prezados senhores,\nRegistro a comunicação referente à ocorrência de '+date(t.occurrenceDate)+', na propriedade acima identificada, conforme o relato a seguir:\n'+t.description},
-      {kind:'table',headers:['Equipamento','Dano informado'],rows:t.equipment.map(e=>[e.description,e.damage || 'Não informado']),widths:[60,40]},
-      ...(t.response?[{kind:'text',text:'Resposta recebida: '+t.response}]:[]),
+      {kind:'table',rows:[['Nome do segurado/cooperado declarante',shown(t.name)],['CPF/CNPJ',shown(t.document)],['Endereço',shown(t.address)],['Aviso de sinistro nº',shown(t.claim)],['Concessionária',shown(t.utility)],['Protocolo nº',shown(t.protocol)],['Data do protocolo',shown(date(t.protocolDate))],...(t.unit?[['Unidade consumidora',t.unit]]:[]),['Data da ocorrência',shown(date(t.occurrenceDate))]],widths:[37,63],termIdentification:true},
+      {kind:'text',title:'INFORMAÇÕES DO PROTOCOLO',text:t.description},
+      {kind:'table',headers:['Quantidade','Equipamento / item','Dano ocasionado'],rows:t.equipment.map(e=>[shown(e.quantity),shown(e.description),shown(e.damage)]),widths:[15,47,38],termItems:true},
+      ...(t.notes?[{kind:'text',text:'Observações: '+t.notes}]:[]),
+      ...(t.response?[{kind:'text',text:'Resposta informada: '+t.response}]:[]),
       {kind:'text',text:LEGAL},
-      {kind:'text',text:t.city+', '+longDate(t.issueDate)+'.\nAtenciosamente,'},
-      {kind:'declarant',name:t.name,document:t.document}
+      {kind:'declarant',closing:[t.city,longDate(t.issueDate)].filter(Boolean).join(', ')+(t.city||t.issueDate?'.':'')+'\nAtenciosamente,',name:shown(t.name),document:shown(t.document),signature:t.signature}
     ];
   }
-  const api={TYPE,TEXT_KEYS,OPINION,DOCUMENTS,documentList,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termData,termErrors,termBlocks,validDate,date};
+  const api={TYPE,TEXT_KEYS,OPINION,DOCUMENTS,documentList,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentLabel,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termOptions,termIdentity,prepareTerm,defaultTermIds,termItems,termNarrative,termData,termErrors,termFilename,termBlocks,validDate,date};
   root.FastTrackElectrical=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
