@@ -24,7 +24,7 @@
     'insurerClaim','hsClaim','insurer','insured','claimantName','claimantCpf','riskAddress',
     'policyNumber','productName','broker','lossDate','lossTime','coverageName','inspectionDate','companyGroup','affiliatedCooperative','insuredCnpj',
     'occurrenceNarrative','inspectionNarrative','mapFit','mapPosX','mapPosY','documentaryNarrative','regulatorOpinion','otherInsurance',
-    'otherInsuranceDetails','bankName','bankAgency','bankAccount','noticeDate','scheduleDate',
+    'otherInsuranceDetails','otherInsuranceStatement','bankName','bankAgency','bankAccount','noticeDate','scheduleDate',
     'reportCity','reportDate','regulatorName','regulatorCpf'
   ];
   const requiredBasic = [
@@ -319,10 +319,16 @@
       state.fields[id] = el.type === 'checkbox' ? el.checked : el.value;
     });
     if (!ELECTRICAL().isElectrical(state)) window.FastTrackReportRefinements.syncInspection(state.fields);
+    ELECTRICAL().syncAutomatic(state);
+    window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
+    for(const id of ['occurrenceNarrative','otherInsuranceStatement'])if($(id) && document.activeElement!==$(id))$(id).value=state.fields[id] ?? '';
+    if($('de-recoveryOpinion') && document.activeElement!==$('de-recoveryOpinion'))$('de-recoveryOpinion').value=state.electrical.recoveryOpinion;
   }
 
   function applyStateToDom() {
     ELECTRICAL().ensure(state);
+    ELECTRICAL().syncAutomatic(state);
+    window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
     electricalUI().render();
     simpleFields.forEach((id) => {
       const el = $(id);
@@ -377,6 +383,7 @@
     } else lossWarn.classList.add('hidden');
 
     $('otherInsuranceDetailsWrap').classList.toggle('hidden', f.otherInsurance !== 'sim');
+    $('otherInsuranceStatementWrap').classList.toggle('hidden',f.otherInsurance!=='nao' && !f.otherInsuranceStatement && f.otherInsuranceStatementMode!=='custom');
     renderChronologyWarning();
     renderFinancialSummary();
   }
@@ -1114,6 +1121,7 @@
     if (target.matches('[data-field]')) {
       const old=state.fields[target.id];
       state.fields[target.id]=target.type==='checkbox'?target.checked:target.value;
+      if (target.id==='otherInsuranceStatement')state.fields.otherInsuranceStatementMode='custom';
       if (target.id==='lossDate' && old!==state.fields[target.id]) handleOfficialDateChange('occurrence');
       if (target.id==='inspectionDate' && old!==state.fields[target.id]) handleOfficialDateChange('inspection');
       if (old!==state.fields[target.id] && target.id!=='mapPosX' && target.id!=='mapPosY') invalidateSignatures();
@@ -1164,6 +1172,7 @@
   async function init() {
     electricalUI().init({
       getState:()=>state,sync:syncFieldsFromDom,
+      refreshNarrative:()=>renderNarrativeControl('occurrence',true),
       changed:({reportChanged=true}={})=>{if(reportChanged)invalidateSignatures();scheduleSave();},
       switchType:type=>{
         syncFieldsFromDom();

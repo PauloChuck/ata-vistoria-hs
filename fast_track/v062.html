@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="v06/coverage-report-0639.css?v=0639.2">
 <link rel="stylesheet" href="v06/report-finishing-0639.css?v=0639.6">
 <link rel="stylesheet" href="v06/electrical-0639.css?v=0639.11">
+<link rel="stylesheet" href="v06/report-spacing-0639.css?v=0639.12">
 </head>
 <body>
 <div class="app-shell">
@@ -34,7 +35,7 @@
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639.11: escolha Contingência ou Danos Elétricos no início do atendimento.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.12: relatos editáveis, espaçamento 1,5 e quadro de indenização integrado.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
@@ -146,6 +147,7 @@
       <div class="card">
         <span class="step-kicker">Etapa 5 de 7</span><h2>Cadastro e cronologia</h2>
         <h3>Outros seguros</h3><label class="field required" for="otherInsurance">Existem outros seguros contratados para os bens sinistrados?</label><select id="otherInsurance" data-field><option value="">Selecione</option><option value="nao">NÃO</option><option value="sim">SIM</option></select>
+        <div id="otherInsuranceStatementWrap" class="hidden"><label class="field" for="otherInsuranceStatement">Declaração sobre outros seguros</label><textarea id="otherInsuranceStatement" data-field rows="3"></textarea></div>
         <div id="otherInsuranceDetailsWrap" class="hidden"><label class="field required" for="otherInsuranceDetails">Seguradora, apólice e esclarecimentos</label><textarea id="otherInsuranceDetails" data-field rows="3"></textarea></div>
         <h3>Dados cadastrais</h3><div class="grid3"><div><label class="field required" for="bankName">Banco</label><input id="bankName" data-field></div><div><label class="field required" for="bankAgency">Agência</label><input id="bankAgency" data-field></div><div><label class="field required" for="bankAccount">Conta e dígito</label><input id="bankAccount" data-field></div></div>
         <h3>Cronologia</h3><div class="grid2"><div><label class="field required" for="noticeDate">Data do aviso</label><input id="noticeDate" type="date" data-field></div><div><label class="field required" for="scheduleDate">Data do agendamento</label><input id="scheduleDate" type="date" data-field></div></div><div id="chronologyWarning" class="notice warn hidden"></div>
@@ -202,26 +204,27 @@
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="v06/brand-assets.js?v=0633"></script>
 <script src="v06/direct-report.js?v=0633"></script>
-<script src="v06/report-refinements-0639.js?v=0639.7"></script>
+<script src="v06/report-refinements-0639.js?v=0639.12"></script>
 <script src="v06/property-0639.js?v=0639.4"></script>
 <script src="v06/property-ui-0639.js?v=0639.5"></script>
 <script src="v06/cooperators-0639.js?v=0639.6"></script>
-<script src="v06/risk-card-0639.js?v=0639.5"></script>
+<script src="v06/risk-card-0639.js?v=0639.12"></script>
 <script src="v06/signatures-0636.js?v=0636"></script>
 <script src="v06/presentation-0636.js?v=0636"></script>
 <script src="v06/settlement-0639.js?v=0639.1"></script>
 <script src="v06/report-profile-aurora-0639.js?v=0639.3"></script>
 <script src="v06/policies-0639.js?v=0639.9"></script>
 <script src="v06/policies-ui-0639.js?v=0639.9"></script>
-<script src="v06/direct-layout-0639.js?v=0639.11"></script>
+<script src="v06/direct-layout-0639.js?v=0639.12"></script>
 <script src="v06/direct-word.js?v=0633"></script>
-<script src="v06/direct-word-0639.js?v=0639.11"></script>
-<script src="v06/billing-0639.js?v=0639.10"></script>
-<script src="v06/billing-zip-0639.js?v=0639.10"></script>
+<script src="v06/direct-word-0639.js?v=0639.12"></script>
+<script src="v06/billing-0639.js?v=0639.12"></script>
+<script src="v06/billing-zip-0639.js?v=0639.12"></script>
 <script src="v06/billing-ui-0639.js?v=0639.10"></script>
-<script src="v06/electrical-0639.js?v=0639.11"></script>
-<script src="v06/electrical-ui-0639.js?v=0639.11"></script>
-<script src="v06/electrical-report-0639.js?v=0639.11"></script>
-<script src="v06/direct-app-0639.js?v=0639.11"></script>
+<script src="v06/electrical-0639.js?v=0639.12"></script>
+<script src="v06/electrical-ui-0639.js?v=0639.12"></script>
+<script src="v06/indemnity-image-0639.js?v=0639.12"></script>
+<script src="v06/electrical-report-0639.js?v=0639.12"></script>
+<script src="v06/direct-app-0639.js?v=0639.12"></script>
 </body>
 </html>

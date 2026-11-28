@@ -34,6 +34,16 @@
     }
   }
   report.effectiveInspectionText = state => inspectionText(state?.fields || {});
+  const NO_OTHER_INSURANCE='O cooperado declara não possuir outros seguros contratados para os bens sinistrados.';
+  function syncOtherInsurance(fields) {
+    fields.otherInsuranceStatementMode ||= fields.otherInsuranceStatement?'custom':'default';
+    if(fields.otherInsuranceStatementMode==='default')fields.otherInsuranceStatement=fields.otherInsurance==='nao'?NO_OTHER_INSURANCE:'';
+  }
+  function otherInsuranceText(fields) {
+    const manual=fields.otherInsuranceStatementMode==='custom';
+    if(manual)return [String(fields.otherInsuranceStatement ?? ''),fields.otherInsurance==='sim' && fields.otherInsuranceDetails?'Detalhamento dos outros seguros: '+fields.otherInsuranceDetails:''].filter(Boolean).join('\n');
+    return fields.otherInsurance==='nao'?NO_OTHER_INSURANCE:fields.otherInsurance==='sim'?'O cooperado declarou a existência de outro(s) seguro(s): '+(fields.otherInsuranceDetails || ''):'Declaração sobre outros seguros não informada.';
+  }
 
   // Shared figure geometry; each renderer flows complete pairs into its remaining
   // page space. A normal pair uses 70 mm, so three fit on a full institutional
@@ -58,11 +68,11 @@
     const rows = [];
     for (let start=0; start<entries.length; start+=2) {
       const cells=entries.slice(start,start+2);
-      const captionMm=Math.max(...cells.map(cell=>cell.lines.length))*12*25.4/72+2;
+      const captionMm=Math.max(...cells.map(cell=>cell.lines.length))*15*25.4/72+2;
       const imageMm=Math.max(32,Math.min(60,70-captionMm-5));
       rows.push({cells,captionMm,imageMm});
     }
     return rows;
   }
-  window.FastTrackReportRefinements = {opinion,normalizeOpinion,inspectionText,syncInspection,photoRows};
+  window.FastTrackReportRefinements = {opinion,normalizeOpinion,inspectionText,syncInspection,photoRows,NO_OTHER_INSURANCE,syncOtherInsurance,otherInsuranceText};
 })();

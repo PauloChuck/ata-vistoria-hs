@@ -39,7 +39,12 @@
     for (const b of [...profile.bands].reverse()) formula = `IF('Produtor APU'!H26<=${b.upToCents/100},${b.feeCents/100},${formula})`;
     return `IF('Produtor APU'!H26>0,${formula},"A definir")`;
   }
-  const api = {validateProfile, calculate, validateCase, feeFormula};
+  // Projection only: both the workbook and report image consume these final amounts.
+  function indemnityData(state,settlement) {
+    const f=state.fields || {};
+    return {claim:String(f.insurerClaim || f.hsClaim || ''),claimant:String(f.claimantName || ''),assessed:settlement.totalAssessed,deductible:settlement.deductible,net:settlement.net};
+  }
+  const api = {validateProfile, calculate, validateCase, feeFormula, indemnityData};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.FastTrackBilling = api;
 })();

@@ -98,7 +98,7 @@
     const para = (value,opts={}) => new Paragraph({
       children:Array.isArray(value) ? value : [run(value,opts)],
       alignment:opts.alignment || AlignmentType.JUSTIFIED,
-      spacing:{line:opts.line || 360,after:opts.after == null ? 160 : opts.after,before:opts.before || 0},
+      spacing:{line:opts.line || 360,after:opts.after == null ? 120 : opts.after,before:opts.before || 0},
       keepNext:!!opts.keepNext,
       keepLines:!!opts.keepLines,
       indent:opts.indent,
@@ -106,18 +106,18 @@
     });
     const heading = (value) => new Paragraph({
       children:[run(value,{font:'Arial Black',size:28,bold:true})],
-      spacing:{before:600,after:300,line:360},
+      spacing:{before:420,after:180,line:360},
       keepNext:true,
       keepLines:true
     });
     const subheading = (value) => new Paragraph({
       children:[run(value.toUpperCase(),{size:24,bold:true})],
-      spacing:{before:500,after:200,line:360},
+      spacing:{before:340,after:140,line:360},
       keepNext:true,
       keepLines:true
     });
-    const narrativeParagraphs = (value) => text(value).replace(/\r\n/g,'\n').split('\n').map((line) => para(line,{alignment:AlignmentType.JUSTIFIED,line:360,after:160}));
-    const caption = (value) => new Paragraph({children:[run(value,{size:20,color:CAPTION_BLUE})],alignment:AlignmentType.CENTER,spacing:{line:240,after:120},keepLines:true});
+    const narrativeParagraphs = (value) => text(value).replace(/\r\n/g,'\n').split('\n').filter(line=>line.trim()).map((line) => para(line,{alignment:AlignmentType.JUSTIFIED,line:360,after:120}));
+    const caption = (value) => new Paragraph({children:[run(value,{size:20,color:CAPTION_BLUE})],alignment:AlignmentType.CENTER,spacing:{line:360,after:120},keepLines:true});
     const pageBreak = () => new Paragraph({children:[new PageBreak()]});
 
     function cellFromParagraphs(paragraphs,{width,align=AlignmentType.CENTER,vertical=VerticalAlign.CENTER,border=noBorder,margins={top:60,bottom:60,left:80,right:80}}={}) {
@@ -130,7 +130,7 @@
       });
     }
 
-    function tcell(value,{width,keepNext=false,align=AlignmentType.CENTER,bold=false,vertical=VerticalAlign.CENTER,border=noBorder,size=20,font='Arial',color=BLACK,line=240,margins={top:60,bottom:60,left:80,right:80}}={}) {
+    function tcell(value,{width,keepNext=false,align=AlignmentType.CENTER,bold=false,vertical=VerticalAlign.CENTER,border=noBorder,size=20,font='Arial',color=BLACK,line=360,margins={top:60,bottom:60,left:80,right:80}}={}) {
       const values = Array.isArray(value) ? value : [value];
       const paragraphs = values.map((entry) => entry instanceof Paragraph
         ? entry
@@ -140,12 +140,10 @@
 
     function riskCardTable(model) {
       const red='BB000B',edge={style:BorderStyle.SINGLE,color:BLACK,size:4},rule={style:BorderStyle.SINGLE,color:'BBBBBB',size:4};
-      const p=(v,o={})=>para(v,{size:18,line:240,after:0,alignment:AlignmentType.LEFT,keepLines:true,...o});
+      const p=(v,o={})=>para(v,{size:18,line:360,after:0,alignment:AlignmentType.LEFT,keepLines:true,...o});
       const gap=(keepNext=false)=>p('',{size:2,line:20,keepNext});
       const output=[];
       for (const card of model.cards) {
-        output.push(p('CONSULTA DE COOPERADOS',{size:20,bold:true,color:red,after:70,keepNext:true}),
-          p([run(card.group,{size:32,bold:true,color:red}),run((card.group && card.activity?' — ':'')+card.activity,{size:32,bold:true})],{after:160,keepNext:true}));
         const identity=[p(card.name,{size:28,bold:true,after:40,keepNext:true}),p(card.counts,{size:20,keepNext:true})];
         const headCell=(children,width,shade)=>new TableCell({children,width:{size:width,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,borders:{...noBorder,top:{style:BorderStyle.SINGLE,color:red,size:20},left:shade?none:edge,right:shade || !card.origin?edge:none},margins:{top:150,bottom:150,left:150,right:150},shading:{fill:shade?'FFECDD':'FFFFFF'}});
         output.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:card.origin?[6804,2268]:[9072],borders:noBorder,rows:[new TableRow({cantSplit:true,children:[headCell(identity,card.origin?6804:9072,false),...(card.origin?[headCell([p(card.origin,{size:18,bold:true,color:'932D0A',alignment:AlignmentType.CENTER,keepNext:true})],2268,true)]:[])]})]}),gap(true));
@@ -223,7 +221,7 @@
       children:[new TextRun({children:['Página ',PageNumber.CURRENT],font:'Arial',size:20,italics:true,color:'000000'})],
       alignment:AlignmentType.RIGHT,
       indent:{right:-994},
-      spacing:{after:0,line:240}
+      spacing:{after:0,line:360}
     });
     const footer = new Footer({children:[footerInfoTable,footerPageNumber]});
 
@@ -251,7 +249,7 @@
             width:{size:4252,type:WidthType.DXA},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{top:0,bottom:284,left:0,right:0},
             children:[
               imageFrame,
-              new Paragraph({children:lines.map((line,index)=>run(line,{size:20,color:CAPTION_BLUE,break:index ? 1 : undefined})),alignment:AlignmentType.CENTER,spacing:{before:113,line:240,after:0},keepLines:true})
+              new Paragraph({children:lines.map((line,index)=>run(line,{size:20,color:CAPTION_BLUE,break:index ? 1 : undefined})),alignment:AlignmentType.CENTER,spacing:{before:113,line:360,after:0},keepLines:true})
             ]
           }));
         }
@@ -274,7 +272,7 @@
     const coverParagraph = (value,{bold=false,size=24}={}) => new Paragraph({
       children:[new TextRun({text:compactCoverText(value,''),font:'Arial',size,bold,color:BLACK})],
       alignment:AlignmentType.LEFT,
-      spacing:{before:0,after:0,line:240},
+      spacing:{before:0,after:0,line:360},
       indent:{left:0,right:0},
       keepLines:true
     });
@@ -298,7 +296,7 @@
     if (!claim.fits) throw new Error(window.FastTrackPresentation.claimError(state));
     const claimWidth=Math.round(claim.widthMm*1440/25.4),labelWidth=Math.round(claim.labelMm*1440/25.4);
     const claimCell = (value,width) => new TableCell({
-      children:[new Paragraph({children:[new TextRun({text:value,font:'Arial',size:claim.size*2,color:BLACK,bold:false})],alignment:AlignmentType.LEFT,spacing:{before:0,after:0,line:240},keepLines:true})],
+      children:[new Paragraph({children:[new TextRun({text:value,font:'Arial',size:claim.size*2,color:BLACK,bold:false})],alignment:AlignmentType.LEFT,spacing:{before:0,after:0,line:360},keepLines:true})],
       width:{size:width,type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}
     });
     const claimTable = new Table({
@@ -323,8 +321,8 @@
       ]
     });
     children.push(
-      new Paragraph({children:[new TextRun({text:coverTitle,font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:240},keepLines:true}),
-      new Paragraph({children:[new TextRun({text:'RISCOS NOMEADOS EMPRESARIAL',font:'Arial Black',size:48,bold:true,color:BLUE,characterSpacing:-10})],alignment:AlignmentType.LEFT,spacing:{before:0,after:420,line:240},keepLines:true}),
+      new Paragraph({children:[new TextRun({text:coverTitle,font:'Arial Black',size:52,bold:true,color:BLACK})],alignment:AlignmentType.LEFT,spacing:{before:340,after:0,line:360},keepLines:true}),
+      new Paragraph({children:[new TextRun({text:'RISCOS NOMEADOS EMPRESARIAL',font:'Arial Black',size:48,bold:true,color:BLUE,characterSpacing:-10})],alignment:AlignmentType.LEFT,spacing:{before:0,after:420,line:360},keepLines:true}),
       claimTable,
       new Paragraph({spacing:{after:180,line:20}}),
       metaTable,
@@ -353,7 +351,7 @@
     const coverageCells=(values,header=false,keepNext=header && coverageRows.length>0)=>values.map((value,index)=>tcell(String(value).split('\n'),{
       width:[40,30,30][index],align:index===0?AlignmentType.LEFT:AlignmentType.CENTER,
       bold:header,keepNext,border:coverageBorder,
-      size:aurora?24:22,line:270,margins:{top:100,bottom:100,left:80,right:80}
+      size:aurora?24:22,line:360,margins:{top:100,bottom:100,left:80,right:80}
     }));
     technical.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,
       columnWidths:[3628,2722,2722],borders:noBorder,rows:[
@@ -417,8 +415,8 @@
     ]});
     const indemnityDataRows = damages.map((item) => {
       const descriptionParagraphs = [
-        new Paragraph({children:[run(item.description,{size:21})],alignment:AlignmentType.LEFT,spacing:{after:35,line:280},keepLines:true}),
-        new Paragraph({children:[run(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{size:18,color:MUTED})],alignment:AlignmentType.LEFT,spacing:{after:0,line:220},keepLines:true})
+        new Paragraph({children:[run(item.description,{size:21})],alignment:AlignmentType.LEFT,spacing:{after:35,line:360},keepLines:true}),
+        new Paragraph({children:[run(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{size:18,color:MUTED})],alignment:AlignmentType.LEFT,spacing:{after:0,line:360},keepLines:true})
       ];
       return new TableRow({cantSplit:true,children:[
         cellFromParagraphs(descriptionParagraphs,{width:49,border:noBorder,margins:{top:95,bottom:95,left:40,right:100}}),
@@ -451,11 +449,7 @@
     children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:summaryRows}));
 
     // Encerramento
-    const other = f.otherInsurance === 'nao'
-      ? 'O cooperado declara não possuir outros seguros contratados para os bens sinistrados.'
-      : f.otherInsurance === 'sim'
-        ? `O cooperado declarou a existência de outro(s) seguro(s): ${f.otherInsuranceDetails || ''}`
-        : 'Declaração sobre outros seguros não informada.';
+    const other = window.FastTrackReportRefinements.otherInsuranceText(f);
     const closing = [
       heading('7. DECLARAÇÃO DE OUTROS SEGUROS'),
       para(other),
@@ -492,8 +486,8 @@
       const label=role==='regulator'?'Assinatura do regulador':'Assinatura do cooperado/segurado';
       const cellChildren=[frame,
         new Paragraph({children:[run(label,{size:20})],border:{top:thin},alignment:AlignmentType.CENTER,spacing:{before:80,after:80},keepNext:true,keepLines:true}),
-        para(person.name,{alignment:AlignmentType.CENTER,after:40,line:240,keepNext:true,keepLines:true}),
-        para(person.cpf ? `CPF: ${person.cpf}` : '',{alignment:AlignmentType.CENTER,after:0,line:240,keepLines:true})
+        para(person.name,{alignment:AlignmentType.CENTER,after:40,line:360,keepNext:true,keepLines:true}),
+        para(person.cpf ? `CPF: ${person.cpf}` : '',{alignment:AlignmentType.CENTER,after:0,line:360,keepLines:true})
       ];
       signatureCells.push(new TableCell({children:cellChildren,width:{size:50,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{left:170,right:170}}));
     }

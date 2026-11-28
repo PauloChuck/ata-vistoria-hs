@@ -42,8 +42,8 @@
       section('7. SINISTROS ANTERIORES',E.priorText(e)),
       section('8. SALVADOS',E.salvageText(e)),
       section('9. RESSARCIMENTO',e.recoveryOpinion),
-      {kind:'table',title:'10. QUADRO DE INDENIZAÇÃO',rows:totals(state),widths:[72,28],summary:true},
-      section('11. DECLARAÇÃO SOBRE OUTROS SEGUROS',f.otherInsurance==='nao'?'O cooperado declara não possuir outros seguros contratados para os bens sinistrados.':f.otherInsurance==='sim'?'O cooperado declarou a existência de outro(s) seguro(s): '+(f.otherInsuranceDetails || ''):'Declaração sobre outros seguros não informada.'),
+      {kind:'indemnity',title:'10. QUADRO DE INDENIZAÇÃO',image:window.FastTrackIndemnityImage.create(state)},
+      section('11. DECLARAÇÃO SOBRE OUTROS SEGUROS',window.FastTrackReportRefinements.otherInsuranceText(f)),
       {kind:'list',title:'12. DOCUMENTOS ANEXOS',items:list},
       {kind:'table',title:'13. CRONOLOGIA',rows:E.chronology(state),widths:[72,28],keep:true},
       section('14. ENCERRAMENTO',''),
@@ -52,11 +52,11 @@
     return result;
   }
   function tableRow(values,widths,{header=false,summary=false,term=false}={}) {
-    return `<div class="electrical-report-row${header?' electrical-report-header':''}${summary?' electrical-summary-row':''}" style="grid-template-columns:${widths.map(w=>w+'fr').join(' ')}">${values.map((v,i)=>`<div style="text-align:${i===0?'left':summary?'right':'center'};${term?'padding:1.2mm 1.5mm':''}">${esc(v)}</div>`).join('')}</div>`;
+    return `<div class="electrical-report-row${header?' electrical-report-header':''}${summary?' electrical-summary-row':''}" style="grid-template-columns:${widths.map(w=>w+'fr').join(' ')}">${values.map((v,i)=>`<div style="text-align:${i===0?'left':summary?'right':'center'};${term?'padding:.3mm 1.5mm':''}">${esc(v)}</div>`).join('')}</div>`;
   }
   function paginate(state,entries,{term=false}={}) {
     const p=L.createFlowPaginator();
-    const h=title=>title?`<div class="doc-section"${term?' style="margin:4mm 0 2mm;font-size:12pt"':''}>${esc(title)}</div>`:'';
+    const h=title=>title?`<div class="doc-section"${term?' style="margin:2mm 0 1mm;font-size:12pt"':''}>${esc(title)}</div>`:'';
     try {
       for(const b of entries) {
         if(b.kind==='text') {if(b.text)p.addTextSection(h(b.title),b.text);else if(b.title)p.add(h(b.title),{keepWithNext:'<p class="doc-text">Texto</p>'});}
@@ -71,6 +71,7 @@
           p.add(h(b.title),{keepWithNext:'<p class="doc-text">Equipamento</p>'});
           for(const item of b.items)p.addTextSection('<div class="doc-subsection">'+esc([item.quantity,item.unit,item.description].filter(Boolean).join(' '))+'</div>',[item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n'));
         }
+        else if(b.kind==='indemnity')p.add(h(b.title)+`<figure class="indemnity-image"><img src="${b.image.dataUrl}" width="${b.image.width}" height="${b.image.height}" alt="${esc(b.image.alt)}"></figure>`);
         else if(b.kind==='map' && state.map?.dataUrl)p.add(`<div class="map-report"><img src="${esc(state.map.dataUrl)}" style="object-fit:${state.map.fit || 'contain'};object-position:${Number(state.map.posX ?? 50)}% ${Number(state.map.posY ?? 50)}%"></div><p class="doc-caption">Localização da propriedade sinistrada.</p>`);
         else if(b.kind==='risk') {
           const view=window.FastTrackRiskCard,model=view.data(state);
@@ -107,15 +108,19 @@
       return new Paragraph({children:[new ImageRun({data:image.data,type:'png',...(border?{outline:attachmentOutline}:{}),transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:80},keepNext:true,keepLines:true});
     };
     for(const b of entries) {
-      if(b.title)children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:180,after:160,line:300,keepNext:true,keepLines:true}):heading(b.title));
-      if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{line:280,after:60,keepLines:true})):narrativeParagraphs(b.text)));
+      if(b.title)children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:80,after:80,line:360,keepNext:true,keepLines:true}):heading(b.title));
+      if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{line:360,after:0,keepLines:true})):narrativeParagraphs(b.text)));
       else if(b.kind==='table') {
-        const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:21,margins:{top:term?40:80,bottom:term?40:80,left:50,right:50}}));
+        const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:21,margins:{top:term?0:80,bottom:term?0:80,left:50,right:50}}));
         children.push(new Paragraph({spacing:{after:0,line:1},keepNext:true}));
         children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:b.widths.map(w=>Math.round(w*90.72)),borders:noBorder,rows:[...(b.headers?[new TableRow({cantSplit:true,tableHeader:true,children:cells(b.headers,true,0)})]:[]),...b.rows.map((row,i)=>new TableRow({cantSplit:true,children:cells(row,false,i)}))]}));
       }
       else if(b.kind==='list')children.push(...(b.items.length?b.items.map((v,i)=>para((i+1)+'. '+v)): [para('Nenhum documento anexado.')]));
       else if(b.kind==='equipment')for(const item of b.items)children.push(para([item.quantity,item.unit,item.description].filter(Boolean).join(' '),{bold:true,keepNext:true}),...narrativeParagraphs([item.age!==''&&item.age!=null?'Idade: '+item.age+' '+(item.ageUnit || ''):'',E.equipmentDetails(item,state)].filter(Boolean).join('\n')));
+      else if(b.kind==='indemnity') {
+        const image=await canvasBytes(b.image.dataUrl,2200,3000),width=604;
+        children.push(new Paragraph({children:[new ImageRun({data:image.data,type:'png',altText:{title:'Quadro de indenização',description:b.image.alt,name:'Quadro de indenização'},transformation:{width,height:Math.round(width*image.height/image.width)}})],spacing:{before:0,after:120},keepLines:true}));
+      }
       else if(b.kind==='map' && state.map?.dataUrl)children.push(await imageParagraph(state.map.dataUrl,490,340),caption('Localização da propriedade sinistrada.'));
       else if(b.kind==='risk'){const card=window.FastTrackRiskCard.data(state);if(card)children.push(...riskCardTable(card));}
       else if(b.kind==='photos')children.push(...await photoSections());
@@ -130,7 +135,7 @@
         }
         children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:cells})]}));
       }
-      else if(b.kind==='declarant')children.push(para('________________________________________',{before:term?220:500,after:40,line:260,keepNext:true}),para('Assinatura do declarante',{after:40,line:260,keepNext:true}),para(b.name,{after:40,line:260,keepNext:true}),para('CPF/CNPJ: '+b.document,{after:40,line:260}));
+      else if(b.kind==='declarant')children.push(para('________________________________________',{before:term?80:500,after:0,line:360,keepNext:true}),para('Assinatura do declarante',{after:0,line:360,keepNext:true}),para(b.name,{after:0,line:360,keepNext:true}),para('CPF/CNPJ: '+b.document,{after:0,line:360}));
     }
     return children;
   }
