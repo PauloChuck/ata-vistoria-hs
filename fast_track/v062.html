@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="v06/direct.css?v=0632">
   <link rel="stylesheet" href="v06/direct-layout-0634.css?v=0634">
   <style>
+    #billingModelPanel,#billingMessage,#billingFee{overflow-wrap:anywhere;min-width:0}#billingModelPanel{margin:14px 0}
     .header-row{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.version{border-radius:999px;background:#249ed0;color:#fff;padding:7px 11px;font-size:12px;font-weight:800}.nav-actions{display:flex;justify-content:space-between;gap:10px;margin-top:22px}.inline-field{display:flex;gap:8px;align-items:stretch}.inline-field input{min-width:0}.compact{gap:7px}.asset-list{margin-top:12px}.signature-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.wide{max-width:none}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.toolbar.compact{margin-top:0}.file-btn{position:relative;overflow:hidden}.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}.alert{border-radius:14px;padding:12px 14px;margin:12px 0;line-height:1.45}.alert.warning{background:#fff8e9;color:#785316;border:1px solid #efdcae}.readonly-block{border-left:4px solid #249ed0;padding:9px 13px;background:#f5fafc;margin:15px 0}.readonly-block p{margin:5px 0 0;line-height:1.55}.upload-box{border:2px dashed #9fcddd;border-radius:16px;background:#f5fbfd;padding:22px;text-align:center;display:flex;flex-direction:column;gap:8px;color:#326378}.asset-preview{margin-top:12px;border:1px solid #d7e1e8;border-radius:14px;min-height:160px;background:#fbfcfd;display:flex;align-items:center;justify-content:center;color:#677482;overflow:hidden}.asset-preview img{max-width:100%;max-height:330px}.signed{background:#5656a8;color:#fff}@media(max-width:760px){.header-row,.nav-actions{flex-direction:column}.signature-panels{grid-template-columns:1fr}.nav-actions .btn{width:100%}.inline-field{flex-direction:column}}
   </style>
 <link rel="stylesheet" href="v06/risk-card-0639.css?v=0639.5">
@@ -32,7 +33,7 @@
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639: componha a ficha com as instalações da propriedade. A seleção rápida de segurado, apólice e cobertura continua disponível.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.10: gere também o Excel de apuração e faturamento ao finalizar o atendimento.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
@@ -184,8 +185,8 @@
     <section class="screen" data-step="7">
       <div class="card wide">
         <span class="step-kicker">Etapa 7 de 7</span><h2>Revisão e emissão</h2><div id="reviewAlerts"></div><div id="reviewSummary" class="review-summary"></div>
-        <div class="actions"><button class="btn secondary" type="button" data-action="save-draft">Salvar rascunho</button><button class="btn secondary" type="button" data-action="export-backup">Backup completo</button><label class="btn secondary file-button">Importar backup<input id="backupInput" type="file" accept="application/json,.json"></label><button class="btn primary" type="button" data-action="export-word">Exportar Word (.docx)</button><button class="btn ok" type="button" data-action="export-pdf">Imprimir / Salvar PDF</button><button class="btn signed" type="button" data-action="finalize-signed">Concluir versão assinada</button><button class="btn danger-lite" type="button" data-action="new-process">Novo processo</button></div>
-        <div id="reportPreview" class="report-preview"></div>
+        <div class="actions"><button class="btn secondary" type="button" data-action="save-draft">Salvar rascunho</button><button class="btn secondary" type="button" data-action="export-backup">Backup completo</button><label class="btn secondary file-button">Importar backup<input id="backupInput" type="file" accept="application/json,.json"></label><button class="btn primary" type="button" data-action="export-word">Exportar Word (.docx)</button><button class="btn ok" type="button" data-action="export-pdf">Imprimir / Salvar PDF</button><button class="btn primary" type="button" id="billingExportButton">Gerar Excel (.xlsm)</button><button class="btn signed" type="button" data-action="finalize-signed">Concluir versão assinada</button><button class="btn danger-lite" type="button" data-action="new-process">Novo processo</button></div>
+        <div id="billingFee" class="helper"></div><div id="billingMessage" role="status" aria-live="polite"></div><details id="billingModelPanel"><summary>Modelo Excel de faturamento</summary><p id="billingModelStatus" class="helper"></p><p class="helper">Modelo privado, salvo somente neste navegador. A exportação mantém as abas e as macros. Honorários acima de R$ 200.000,00 ficam a definir.</p><div class="actions"><label class="btn secondary file-button">Anexar modelo de faturamento<input id="billingModelInput" type="file" accept=".xlsm"></label><button id="billingModelDownload" type="button" class="btn secondary" hidden>Baixar modelo salvo</button></div></details><div id="reportPreview" class="report-preview"></div>
         <div class="nav-actions"><button class="btn secondary" type="button" data-go="6">Voltar</button><span></span></div>
       </div>
     </section>
@@ -214,6 +215,9 @@
 <script src="v06/direct-layout-0639.js?v=0639.7"></script>
 <script src="v06/direct-word.js?v=0633"></script>
 <script src="v06/direct-word-0639.js?v=0639.7"></script>
-<script src="v06/direct-app-0639.js?v=0639.9"></script>
+<script src="v06/billing-0639.js?v=0639.10"></script>
+<script src="v06/billing-zip-0639.js?v=0639.10"></script>
+<script src="v06/billing-ui-0639.js?v=0639.10"></script>
+<script src="v06/direct-app-0639.js?v=0639.10"></script>
 </body>
 </html>

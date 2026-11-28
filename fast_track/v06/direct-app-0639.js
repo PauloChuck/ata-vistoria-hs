@@ -9,7 +9,8 @@
   const VERSION = '0.6.3.9';
   const POLICIES = () => window.FastTrackPolicyUI;
   const POLICY_KEY = 'policies-v1';
-  const storageKey = key => key===KEY ? 'hsFastTrackV06Direct' : key===PROFILE_KEY ? 'hsFastTrackRegulatorProfileV1' : 'hsFastTrackPoliciesV1';
+  const storageKey = key => key===KEY ? 'hsFastTrackV06Direct' : key===PROFILE_KEY ? 'hsFastTrackRegulatorProfileV1' : key===BILLING_KEY ? 'hsFastTrackBillingModelV1' : 'hsFastTrackPoliciesV1';
+  const BILLING_KEY = 'billing-model-v1';
   const SIGNATURES = () => window.FastTrackSignatures;
   const PROFILE_KEY = 'regulator-profile-v1';
   const DOCUMENTARY_DEFAULT = 'O temporal que atingiu a região foi amplamente divulgado na imprensa devido aos danos provocados. Anexamos matéria jornalística ao processo para ilustrar os registros existentes.';
@@ -810,6 +811,7 @@
     $('damageCalculationPending').innerHTML=calc.pending.map(p=>`<p>${REPORT().esc(p)}</p>`).join('');
     $('damageCalculationPending').classList.toggle('hidden', !calc.pending.length);
     $('reportPreview').innerHTML = REPORT().buildHTML(state,{draft:!state.finalizedAt});
+    window.FastTrackBillingUI?.render();
   }
 
   function finalizeSigned() {
@@ -1155,6 +1157,7 @@
 
     await POLICIES().init({getState:()=>state,loadRegistry:()=>dbGet(POLICY_KEY),saveRegistry:r=>dbSet(r,POLICY_KEY),onChange:()=>{invalidateSignatures();applyStateToDom();scheduleSave();}});
     await COOPERATORS()?.init?.({getState:() => state,onSelectionChanged:handleCooperatorSelectionChanged,status});
+    await window.FastTrackBillingUI?.init({getState:()=>JSON.parse(JSON.stringify(state)),beforeExport:syncFieldsFromDom,loadModel:()=>dbGet(BILLING_KEY),saveModel:model=>dbSet(model,BILLING_KEY)});
     applyStateToDom();
     qsa('#progress span')[0].classList.add('on');
     status(clearedSessionData ? 'Nova sessão iniciada: fotos, danos e apuração foram reiniciados.' : 'V0.6 carregada com sucesso.');
