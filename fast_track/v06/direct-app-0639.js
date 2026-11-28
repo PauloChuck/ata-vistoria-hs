@@ -2,6 +2,8 @@
   'use strict';
 
   const REPORT = () => window.FastTrackV06Report;
+  const ELECTRICAL = () => window.FastTrackElectrical;
+  const electricalUI = () => window.FastTrackElectricalUI;
   const COOPERATORS = () => window.FastTrackCooperators;
   const DB_NAME = 'HSFastTrackV06Direct';
   const STORE = 'state';
@@ -50,6 +52,9 @@
   function createDefaultState() {
     const today = new Date().toISOString().slice(0,10);
     return {
+      reportType:'contingency',
+      electrical:ELECTRICAL().defaults(),
+      modelNarratives:{},
       version:VERSION,
       caseUid:uid('case'),
       signatureDetails:{regulator:null,claimant:null},
@@ -118,7 +123,7 @@
     const fields = state.fields;
     if (!force && fields[config.mode] === 'custom') return;
     fields[config.mode] = 'default';
-    fields[config.text] = REPORT()[config.generator](fields[config.official]);
+    fields[config.text] = ELECTRICAL().isElectrical(state) ? ELECTRICAL().defaultText(kind,fields,state.electrical) : REPORT()[config.generator](fields[config.official]);
     fields[config.baseline] = fields[config.official] || '';
   }
 
@@ -154,7 +159,7 @@
   function handleOfficialDateChange(kind) {
     const config = narrativeConfig(kind);
     if (state.fields[config.mode] !== 'custom') syncNarrativeDefault(kind,true);
-    else if (kind === 'inspection') window.FastTrackReportRefinements.syncInspection(state.fields);
+    else if (kind === 'inspection' && !ELECTRICAL().isElectrical(state)) window.FastTrackReportRefinements.syncInspection(state.fields);
     renderNarrativeControl(kind,true);
   }
 
@@ -177,7 +182,7 @@
     const replacement = REPORT().longDate(official);
     let updated = current;
     const previous = REPORT().longDate(fields[config.baseline]);
-    if (kind === 'inspection') {
+    if (kind === 'inspection' && !ELECTRICAL().isElectrical(state)) {
       updated = window.FastTrackReportRefinements.inspectionText(fields);
       if (updated === current) {
         alert('Não foi possível identificar com segurança a data mencionada no texto. Faça a correção manualmente.');
@@ -313,10 +318,12 @@
       if (!el) return;
       state.fields[id] = el.type === 'checkbox' ? el.checked : el.value;
     });
-    window.FastTrackReportRefinements.syncInspection(state.fields);
+    if (!ELECTRICAL().isElectrical(state)) window.FastTrackReportRefinements.syncInspection(state.fields);
   }
 
   function applyStateToDom() {
+    ELECTRICAL().ensure(state);
+    electricalUI().render();
     simpleFields.forEach((id) => {
       const el = $(id);
       if (!el) return;
@@ -378,6 +385,8 @@
     const screen = document.querySelector(`.screen[data-step="${step}"]`);
     if (!screen) return;
     syncFieldsFromDom();
+    if (step === 3) renderDamages();
+    if (step === 4) electricalUI().refreshEquipmentLinks();
     if (step === 7) renderReview();
     qsa('.screen').forEach((section) => section.classList.toggle('active', section === screen));
     currentStep = step;
@@ -388,6 +397,7 @@
 
   function newDamage(item = {}) {
     return {
+      electrical:item.electrical && typeof item.electrical==='object' ? {...item.electrical} : {},
       id:item.id || uid('damage'),
       description:item.description || item.desc || '',
       quantity:item.quantity ?? item.qty ?? '',
@@ -421,6 +431,7 @@
         <div><label class="field required">Valor reclamado total (R$)</label><input data-damage="claimedTotal" type="number" min="0" step="0.01" value="${REPORT().esc(item.claimedTotal)}"></div>
         <div><label class="field">Valor apurado (R$)</label><div class="inline-field"><input data-damage="assessedTotal" type="number" min="0" step="0.01" value="${REPORT().esc(item.assessedTotal)}"><button type="button" class="small-btn" data-action="accept-claimed">Acatar valor reclamado</button></div></div>
       </div>
+      ${electricalUI().equipmentCard(item)}
     </div>`;
   }
 
@@ -770,7 +781,7 @@
       if (!String(item.description).trim()) errors.push(`Item ${n}: informe a descrição.`);
       if (!String(item.quantity).trim()) errors.push(`Item ${n}: informe a quantidade.`);
       if (!String(item.unit).trim()) errors.push(`Item ${n}: informe a unidade.`);
-      if (!String(item.age).trim()) errors.push(`Item ${n}: informe a idade.`);
+      if (!ELECTRICAL().isElectrical(state) && !String(item.age).trim()) errors.push(`Item ${n}: informe a idade.`);
     });
     errors.push(...REPORT().calculate(state).pending);
     if (!state.photos.length) errors.push('Inclua ao menos uma fotografia de vistoria.');
@@ -828,6 +839,7 @@
   }
 
   function preparePrint() {
+    if (electricalUI().printingTerm) return true;
     syncFieldsFromDom();
     const error=window.FastTrackPresentation.claimError(state);if(error){$('printHost').innerHTML='';return false;}
     $('printHost').innerHTML = REPORT().buildHTML(state,{draft:!state.finalizedAt});
@@ -835,6 +847,7 @@
   }
 
   function exportPdf() {
+    electricalUI().resetPrint();
     if (!preparePrint()) {alert(window.FastTrackPresentation.claimError(state));return;}
     window.print();
   }
@@ -844,7 +857,8 @@
     try {
       const coverError=window.FastTrackPresentation.claimError(state);if(coverError)throw new Error(coverError);
       if (!window.docx) throw new Error('A biblioteca de geração do Word não foi carregada. Verifique sua conexão e atualize a página.');
-      await window.FastTrackV06Word.exportDocx(state, {draft:!state.finalizedAt});
+      if (ELECTRICAL().isElectrical(state)) await window.FastTrackElectricalReport.exportWord(state);
+      else await window.FastTrackV06Word.exportDocx(state, {draft:!state.finalizedAt});
     } catch (error) {
       console.error(error);
       alert(`Não foi possível gerar o Word:\n${error.message || error}`);
@@ -879,13 +893,15 @@
   function normalizeState(data) {
     const base = createDefaultState();
     const incomingFields = data.fields || {};
-    const fields = {...base.fields,...incomingFields};
+    const fields = {...base.fields,...(ELECTRICAL().isElectrical(data)?ELECTRICAL().newNarratives({...base.fields,...incomingFields},data.electrical):{}),...incomingFields};
+    if (!ELECTRICAL().isElectrical(data)) {
     normalizeNarrativeFields(fields,incomingFields,'occurrence');
     normalizeNarrativeFields(fields,incomingFields,'inspection');
     window.FastTrackReportRefinements.syncInspection(fields);
     if (!String(fields.documentaryNarrative || '').trim()) fields.documentaryNarrative = DOCUMENTARY_DEFAULT;
     fields.regulatorOpinion = window.FastTrackReportRefinements.normalizeOpinion(fields.regulatorOpinion);
-    return SIGNATURES().ensure({
+    }
+    return SIGNATURES().ensure(ELECTRICAL().normalize({
       ...base,
       ...data,
       version:VERSION,
@@ -898,7 +914,7 @@
       documents:Array.isArray(data.documents) ? data.documents : [],
       causeEvidence:Array.isArray(data.causeEvidence) ? data.causeEvidence.map(normalizeEvidence) : [],
       signatures:{...base.signatures,...(data.signatures || {})}
-    });
+    }));
   }
 
   function download(blob,name) {
@@ -1146,6 +1162,15 @@
   window.addEventListener('pagehide',()=>saveState(false));
 
   async function init() {
+    electricalUI().init({
+      getState:()=>state,sync:syncFieldsFromDom,
+      changed:({reportChanged=true}={})=>{if(reportChanged)invalidateSignatures();scheduleSave();},
+      switchType:type=>{
+        syncFieldsFromDom();
+        const defaults=createDefaultState().fields;
+        if(ELECTRICAL().switchType(state,type,defaults)){invalidateSignatures();applyStateToDom();scheduleSave();}
+      }
+    });
     await SIGNATURES().init({getState:()=>state,loadProfile:()=>dbGet(PROFILE_KEY),saveProfile:profile=>dbSet(profile,PROFILE_KEY),applyFields:applyStateToDom,onChange:()=>{state.finalizedAt=null;renderSignatures();scheduleSave();}});
     const saved=await dbGet();
     if(saved) state=normalizeState(saved);

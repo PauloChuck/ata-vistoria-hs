@@ -263,6 +263,15 @@
     return `<div class="cause-evidence-file-report"><strong>Evidência ${entry.index + 1}: ${esc(item.name || 'Arquivo')}</strong><span>${esc(item.mime || 'arquivo')}${label}</span></div>`;
   }
 
+  function buildCover(state) {
+    const originalCover=originalBuildContents(state)[0] || {html:"",first:true};
+    const aurora=window.FastTrackAuroraReport?.matches(state);
+    const displayState=aurora?{...state,fields:window.FastTrackAuroraReport.coverFields(state)}:state;
+    const cover={...originalCover,html:originalCover.html.replace(/<table class="claim-table">[\s\S]*?<\/table>/,window.FastTrackPresentation.claimHtml(displayState))};
+    if(aurora)cover.html=cover.html.replace(/<table class="meta-table">[\s\S]*?<\/table>/,window.FastTrackAuroraReport.coverHTML(state));
+    return cover;
+  }
+
   function buildContents(state) {
     const f = state.fields || {};
     const damages = Array.isArray(state.damages) ? state.damages : [];
@@ -430,6 +439,7 @@
     return contents.map((page,index) => reportPage(page.html,index + 1,contents.length,{first:page.first,draft})).join('');
   }
 
+  window.FastTrackLayoutTools={createFlowPaginator,reportPage,buildCover,photoRowContent,financialSummary,indemnityRow};
   REPORT.buildContents = buildContents;
   REPORT.buildHTML = buildHTML;
 })();

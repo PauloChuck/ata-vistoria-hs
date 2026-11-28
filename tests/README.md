@@ -1,5 +1,9 @@
 # Validação da consulta de cooperados
 
+## Revisão 0639.11 — Danos Elétricos
+
+`node tests/electrical.browser.cjs` valida o novo modelo, isolamento dos textos, preservação de apólice/instalações/VRs, equipamentos, versões documentais, seleção de páginas PDF, termo separado, assinaturas, salvamento, restauração e larguras móveis. Use `FT_BROWSER`, `FT_DOCX_LIB` e `FT_OUT` fora do checkout; `FT_BILLING_MODEL` é opcional e sempre privado. Requer Playwright e pdf-lib. A leitura de páginas exercita PDF.js pelo CDN. Detalhes em `docs/danos-eletricos-0639-11.md`.
+
 ## Revisão 0639.10 — Excel de apuração e faturamento
 
 `node tests/billing.browser.cjs` confere a geração do XLSM e o modelo privado persistido. Informe `FT_BROWSER`, `FT_BILLING_MODEL` e `FT_OUT`, mantendo modelo e saídas fora do checkout. Os testes unitários `billing.test.cjs` usam faixas sintéticas. Detalhes e mapeamento em `docs/faturamento-excel-0639-10.md`.
