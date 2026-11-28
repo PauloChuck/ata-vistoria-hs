@@ -26,7 +26,7 @@ test('manual or blank narrative survives date/name changes, rejected replacement
 test('recovery requires positive choice; prepared term governs the automatic attachment sentence',()=>{
  const s=state();E.syncAutomatic(s);assert.equal(s.electrical.recoveryOpinion,'');s.electrical.recoveryIndicated='sim';E.syncAutomatic(s);assert.equal(s.electrical.recoveryOpinion,E.RECOVERY);
  Object.assign(s.fields,{claimantCpf:'529.982.247-25',riskAddress:'Local de Teste',insurerClaim:'TEST',reportCity:'Cidade Teste',reportDate:'2026-11-28'});
- Object.assign(s.electrical.utility,{name:'Distribuidora Teste',unit:'UC1',protocol:'PROTO1',protocolDate:'2026-08-05'});E.syncAutomatic(s);assert.equal(s.electrical.recoveryOpinion,E.RECOVERY+'\n\n'+E.RECOVERY_FORM);
+ s.damages[0].id='motor';s.damages[0].electrical={type:'Motor',defect:'Falha informada'};Object.assign(s.electrical.utility,{name:'Distribuidora Teste',unit:'UC1',protocol:'PROTO1',protocolDate:'2026-08-05'});E.syncAutomatic(s);assert.equal(s.electrical.recoveryOpinion,E.RECOVERY+'\n\n'+E.RECOVERY_FORM);
  s.electrical.recoveryIndicated='nao';E.syncAutomatic(s);assert.equal(s.electrical.recoveryOpinion,'');
 });
 test('legacy recovery opinion and manual blank survive selection changes and restoration',()=>{

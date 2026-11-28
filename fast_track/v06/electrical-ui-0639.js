@@ -25,7 +25,31 @@
     el('de-documentsList').rows=8;
     el('de-recoveryOpinion').insertAdjacentHTML('afterend','<p class="helper" id="electricalRecoveryHint">A menção ao formulário é incluída no texto automático quando os dados do termo estão completos. O texto pode ser ajustado livremente.</p>');
     el('chronologyWarning').insertAdjacentHTML('beforebegin',`<div data-electrical-only class="grid2">${field('inspectionRequestDate','Data da solicitação da vistoria',{type:'date'})}${field('lastDocumentDate','Data do recebimento do último documento',{type:'date'})}</div>`);
-    el('reportPreview').insertAdjacentHTML('beforebegin',`<div data-electrical-only class="electrical-term"><details id="electricalTermPanel"><summary>Gerar termo de aviso à concessionária</summary><p class="helper">Documento separado. Confira os dados do chamado na emissão; eles não bloqueiam as etapas anteriores. O termo deixa espaço para a assinatura do declarante.</p><div class="grid2">${field('name','Nome da concessionária',{scope:'utility.'})}${field('unit','Unidade consumidora',{scope:'utility.'})}${field('protocol','Número do protocolo',{scope:'utility.'})}${field('protocolDate','Data de abertura do protocolo',{type:'date',scope:'utility.'})}${field('occurrenceDate','Data da ocorrência comunicada (usa a data do sinistro se vazia)',{type:'date',scope:'utility.'})}</div>${field('description','Descrição da comunicação (usa o relato da ocorrência se vazia)',{area:true,scope:'utility.'})}${field('response','Resposta recebida, quando disponível',{area:true,scope:'utility.'})}<details><summary>Declarante diferente do cooperado</summary><p class="helper">Se outra pessoa prestou a comunicação, informe seu nome e seu CPF/CNPJ. Deixe ambos vazios para utilizar o cooperado deste atendimento.</p>${field('declarantName','Nome do declarante',{scope:'utility.'})}${field('declarantDocument','CPF/CNPJ do declarante',{scope:'utility.'})}</details><label class="btn secondary file-button">Anexar protocolo ou resposta<input id="electricalProtocolInput" type="file" multiple></label><div id="electricalProtocolList"></div><div id="electricalTermMessage" role="status"></div><div class="actions"><button type="button" class="btn secondary" data-de-action="preview-term">Conferir termo</button><button type="button" class="btn primary" data-de-action="word-term">Gerar termo Word</button><button type="button" class="btn ok" data-de-action="pdf-term">Gerar termo PDF</button></div></details><div id="electricalTermPreview" class="report-preview" hidden></div></div>`);
+    el('billingExportButton').insertAdjacentHTML('afterend','<button type="button" class="btn secondary" data-electrical-only data-de-action="open-term">Termo à concessionária</button>');
+    const termPanel=[
+      '<div data-electrical-only class="electrical-term"><details id="electricalTermPanel"><summary>Termo de Aviso à Concessionária</summary>',
+      '<p class="helper">Documento separado e opcional. Os dados e a seleção abaixo são exclusivos do termo. Nenhum documento é enviado à concessionária.</p>',
+      '<h4>Cooperado e sinistro</h4><div id="electricalTermIdentity"></div>',
+      '<details><summary>Correção da identificação no termo</summary><p class="helper">A assinatura cadastrada só será utilizada se nome e CPF/CNPJ corresponderem ao cooperado do atendimento.</p>',
+      field('declarantName','Nome do declarante (opcional)',{scope:'utility.'}),field('declarantDocument','CPF/CNPJ do declarante (opcional)',{scope:'utility.'}),'</details>',
+      '<h4>Concessionária e protocolo</h4><div class="grid2">',
+      field('name','Nome da concessionária',{scope:'utility.'}),field('unit','Unidade consumidora (opcional)',{scope:'utility.'}),
+      field('protocol','Número do protocolo',{scope:'utility.'}),field('protocolDate','Data do protocolo',{type:'date',scope:'utility.'}),
+      field('occurrenceDate','Data da ocorrência comunicada',{type:'date',scope:'utility.'}),'</div>',
+      field('notes','Observações sobre a comunicação (opcional)',{area:true,scope:'utility.'}),
+      field('response','Resposta recebida, quando disponível',{area:true,scope:'utility.'}),
+      '<label class="btn secondary file-button">Anexar comprovante do protocolo (opcional)<input id="electricalProtocolInput" type="file" accept="image/*,application/pdf,.pdf" multiple></label><div id="electricalProtocolList"></div>',
+      '<h4>Itens que constarão no termo</h4><p class="helper">Confira os bens envolvidos. Despesas vinculadas e itens sem identificação técnica começam desmarcados. A seleção não altera danos nem valores da apuração.</p>',
+      '<div class="inline-actions"><button type="button" class="small-btn" data-de-action="select-all-term">Selecionar todos</button><button type="button" class="small-btn" data-de-action="clear-items-term">Limpar seleção</button><span id="electricalTermCount" role="status"></span></div><div id="electricalTermItems"></div>',
+      '<h4>Texto da comunicação</h4>',field('communicationText','Comunicação ao destinatário',{area:true,scope:'utility.'}),
+      '<button type="button" class="small-btn" data-de-action="restore-text-term">Usar texto do atendimento</button>',
+      '<h4>Assinatura do cooperado</h4><label class="signature-checkbox"><input type="checkbox" id="electricalTermManual">Deixar espaço para assinatura manual</label>',
+      '<div id="electricalTermSignature" class="term-signature-preview"></div><div class="inline-actions"><button type="button" class="small-btn" data-de-action="attach-signature-term">Anexar assinatura</button><button type="button" class="small-btn" data-action="sign-claimant">Assinar na tela</button></div>',
+      '<div id="electricalTermPending" class="notice info" role="status"></div><div id="electricalTermMessage" role="status"></div>',
+      '<div class="actions"><button type="button" class="btn secondary" data-de-action="preview-term">Visualizar termo</button><button type="button" class="btn primary" data-de-action="word-term">Baixar termo em Word</button><button type="button" class="btn ok" data-de-action="pdf-term">Baixar termo em PDF</button></div>',
+      '<div id="electricalTermPreview" class="report-preview" hidden></div></details></div>'
+    ].join('');
+    el('reportPreview').insertAdjacentHTML('beforebegin',termPanel);
     document.querySelector('[data-step="4"] .helper').textContent='Até seis fotografias por página, em duas colunas, conforme o espaço disponível. Cada fotografia deve possuir legenda.';
   }
   function render() {
@@ -37,7 +61,7 @@
     for(const attr of ['data-de-field','data-de-utility'])document.querySelectorAll('['+attr+']').forEach(n=>{const data=attr==='data-de-utility'?s.electrical.utility:s.electrical;if(document.activeElement!==n)n.value=data[n.getAttribute(attr)] ?? '';});
     el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';
     el('electricalTermPreview').hidden=true;
-    renderDocuments();renderProtocols();
+    renderDocuments();renderProtocols();renderTermPanel();
   }
   function renderChoices() {
     document.querySelectorAll('[data-occurrence-choice]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.occurrenceChoice===state().electrical.occurrenceChoice)));
@@ -70,7 +94,7 @@
       if(previous){previous.metadata ||= {};previous.metadata.used=false;}
       target.push(doc);
     }
-    api.changed();renderDocuments();renderProtocols();
+    api.changed({reportChanged:!protocol});renderDocuments();renderProtocols();
   }
   async function pdf(doc) {
     pdfLibrary ||= import('https://cdn.jsdelivr.net/npm/pdfjs-dist@5.6.205/build/pdf.min.mjs');
@@ -101,14 +125,41 @@
   }
   async function pickFile(){return new Promise(resolve=>{const input=document.createElement('input');input.type='file';input.onchange=()=>resolve([...input.files]);input.oncancel=()=>resolve([]);input.click();});}
   function download(doc){const a=document.createElement('a');a.href=doc.dataUrl;a.download=doc.name;a.click();}
+  function renderTermPending() {
+    const errors=E.termErrors(state());
+    el('electricalTermPending').textContent=errors.length?'A conferir neste termo: '+errors.join('; ')+'. Você pode preparar o documento com os campos ainda não informados.':'Dados do termo preenchidos. Confira a prévia antes de encaminhar.';
+  }
+  function renderTermSignature() {
+    if(!el('electricalTermSignature'))return;
+    const t=E.termData(state()),manual=E.termOptions(state()).signatureMode==='manual';
+    el('electricalTermManual').checked=manual;
+    el('electricalTermSignature').innerHTML=t.signature?'<img src="'+esc(t.signature)+'" alt="Assinatura do cooperado deste atendimento">':'<span>'+ (manual?'O termo terá espaço para assinatura manual.':'Sem assinatura compatível com o declarante. Anexe, assine na tela ou deixe o espaço manual.')+'</span>';
+    el('electricalTermPreview').hidden=true;
+  }
+  function renderTermItems() {
+    const items=E.termItems(state());
+    el('electricalTermCount').textContent=items.filter(i=>i.selected).length+' de '+items.length+' itens selecionados';
+    el('electricalTermItems').innerHTML=items.map(i=>'<div class="term-item" data-term-item-id="'+esc(i.id)+'"><label class="signature-checkbox"><input type="checkbox" data-term-select="'+esc(i.id)+'"'+(i.selected?' checked':'')+'><strong>'+esc([i.quantity,i.original].filter(Boolean).join(' — '))+'</strong></label><p class="helper">'+esc([i.brandModel,i.linkedTo?'Despesa vinculada a: '+E.equipmentLabel(state(),i.linkedTo):'',i.damage?'Dano: '+i.damage:'Dano não informado'].filter(Boolean).join(' · '))+'</p><div class="grid2"'+(i.selected?'':' hidden')+'><label class="field">Descrição para o termo<textarea rows="2" data-term-item="description">'+esc(i.description)+'</textarea></label><label class="field">Dano ocasionado<textarea rows="2" data-term-item="damage">'+esc(i.damage)+'</textarea></label></div></div>').join('') || '<p>Nenhum item de dano cadastrado.</p>';
+  }
+  function renderTermPanel() {
+    const s=state(),t=E.termData(s),u=s.electrical.utility;
+    el('electricalTermIdentity').innerHTML='<dl class="term-identity">'+[['Cooperado / declarante',t.name],['CPF/CNPJ',t.document],['Local do sinistro',t.address],['Sinistro da seguradora',t.claim],['Data da ocorrência',E.date(t.occurrenceDate)]].map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v || 'Não informado')+'</dd></div>').join('')+'</dl>';
+    for(const key of ['occurrenceDate','communicationText']){const n=el('de-utility-'+key);if(document.activeElement!==n)n.value=key==='occurrenceDate'?t.occurrenceDate:E.termNarrative(s);}
+    renderTermItems();renderTermSignature();renderTermPending();
+  }
   async function term(action) {
-    api.sync();const errors=E.termErrors(state());
-    if(errors.length){message('Para gerar o termo, preencha: '+errors.join('; ')+'.','electricalTermMessage');el('electricalTermPanel').open=true;return;}
-    message('Termo preparado com os dados deste atendimento. Confira antes de encaminhar.','electricalTermMessage');
-    if(action==='word-term')return window.FastTrackElectricalReport.exportTermWord(state());
-    const html=window.FastTrackElectricalReport.termHTML(state());
-    if(action==='preview-term'){el('electricalTermPreview').innerHTML=html;el('electricalTermPreview').hidden=false;return;}
-    printingTerm=true;el('printHost').innerHTML=html;window.print();
+    api.sync();E.prepareTerm(state());
+    if(action==='open-term'){renderTermPanel();el('electricalTermPanel').open=true;el('electricalTermPanel').scrollIntoView({block:'start',behavior:'smooth'});return;}
+    if(action==='select-all-term'||action==='clear-items-term'){state().electrical.utility.term.selectedIds=action==='select-all-term'?(state().damages || []).map(i=>String(i.id)):[];api.changed({reportChanged:false});renderTermItems();renderTermPending();el('electricalTermPreview').hidden=true;return;}
+    if(action==='restore-text-term'){const u=state().electrical.utility;if(u.communicationMode==='custom' && !window.confirm('Substituir o texto editado pelo relato atual do atendimento?'))return;u.communicationMode='auto';u.communicationText='';api.changed({reportChanged:false});renderTermPanel();return;}
+    if(action==='attach-signature-term'){document.querySelector('[data-signature-file="claimant"]').click();return;}
+    renderTermPending();
+    message('Termo preparado com os dados atuais. Revise antes de encaminhar.','electricalTermMessage');
+    // Snapshot once after synchronizing the panel, so asynchronous downloads stay coherent.
+    const current=JSON.parse(JSON.stringify(state()));
+    if(action==='word-term')return window.FastTrackElectricalReport.exportTermWord(current);
+    if(action==='pdf-term')return window.FastTrackElectricalReport.exportTermPdf(current);
+    if(action==='preview-term'){el('electricalTermPreview').innerHTML=window.FastTrackElectricalReport.termHTML(current);el('electricalTermPreview').hidden=false;}
   }
   function init(hooks) {
     api=hooks;mount();
@@ -127,11 +178,19 @@
       if(n.matches('[data-de-field],[data-de-utility]')) {
         const utility=n.hasAttribute('data-de-utility'),key=n.getAttribute(utility?'data-de-utility':'data-de-field'),recoveryBefore=s.electrical.recoveryOpinion;
         (utility?s.electrical.utility:s.electrical)[key]=n.value;
+        if(utility){if(key==='communicationText')s.electrical.utility.communicationMode='custom';el('electricalTermPreview').hidden=true;renderTermPending();if(['declarantName','declarantDocument'].includes(key))renderTermSignature();api.changed({reportChanged:false});return;}
         if(key==='recoveryOpinion')s.electrical.recoveryOpinionMode='custom';
         E.syncAutomatic(s);
         if(key!=='recoveryOpinion')el('de-recoveryOpinion').value=s.electrical.recoveryOpinion;
         if(key==='inspectionMode' && s.fields.inspectionNarrativeMode==='default') {s.fields.inspectionNarrative=E.defaultText('inspection',s.fields,s.electrical);el('inspectionNarrative').value=s.fields.inspectionNarrative;}
         el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';el('electricalTermPreview').hidden=true;api.changed({reportChanged:!utility || recoveryBefore!==s.electrical.recoveryOpinion});
+      }
+      if(n.matches('[data-term-select],[data-term-item],#electricalTermManual')){
+        const t=E.prepareTerm(s);
+        if(n.matches('[data-term-select]')){t.selectedIds=[...el('electricalTermItems').querySelectorAll('[data-term-select]:checked')].map(e=>e.dataset.termSelect);renderTermItems();}
+        else if(n.matches('[data-term-item]')){const id=n.closest('[data-term-item-id]').dataset.termItemId;t.itemEdits[id] ||= {};t.itemEdits[id][n.dataset.termItem]=n.value;}
+        else {t.signatureMode=n.checked?'manual':'current';renderTermSignature();}
+        el('electricalTermPreview').hidden=true;renderTermPending();api.changed({reportChanged:false});
       }
       if(n.matches('[data-equipment]')){const item=s.damages.find(d=>d.id===n.closest('.damage-card').dataset.id);item.electrical ||= {};item.electrical[n.dataset.equipment]=n.value;api.changed();}
       const card=n.closest('.electrical-document'),doc=card && s.electrical.documents.find(d=>d.id===card.dataset.documentId);
@@ -154,11 +213,11 @@
         else if(action==='version-document')await addFiles(await pickFile(),{versionOf:id});
         else if(action==='remove-document'){current.electrical.documents=current.electrical.documents.filter(d=>d.id!==id);api.changed();renderDocuments();}
         else if(action==='download-protocol')download(current.electrical.utility.attachments.find(d=>d.id===id));
-        else if(action==='remove-protocol'){current.electrical.utility.attachments=current.electrical.utility.attachments.filter(d=>d.id!==id);api.changed();renderProtocols();}
+        else if(action==='remove-protocol'){current.electrical.utility.attachments=current.electrical.utility.attachments.filter(d=>d.id!==id);api.changed({reportChanged:false});renderProtocols();}
       }catch(e){message(e.message,action.endsWith('-term')?'electricalTermMessage':undefined);}finally{b.disabled=false;}
     });
     window.addEventListener('afterprint',()=>{printingTerm=false;});
   }
-  window.FastTrackElectricalUI={init,render,equipmentCard,refreshEquipmentLinks:renderDocuments,get printingTerm(){return printingTerm;},resetPrint:()=>{printingTerm=false;}};
+  window.FastTrackElectricalUI={init,render,equipmentCard,refreshEquipmentLinks:renderDocuments,renderTermPanel,renderTermSignature,get printingTerm(){return printingTerm;},resetPrint:()=>{printingTerm=false;}};
 })();
 

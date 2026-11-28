@@ -55,7 +55,7 @@
     setTimeout(() => URL.revokeObjectURL(url),60000);
   }
 
-  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track"} = {}) {
+  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track",filename = null} = {}) {
     const d = requireDocx();
     const {
       Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,
@@ -516,7 +516,7 @@
       }]
     });
     const blob = await Packer.toBlob(doc);
-    download(blob,`${filenamePrefix}_${safeName(f.insurerClaim || f.hsClaim || f.claimantName)}.docx`);
+    download(blob,filename || `${filenamePrefix}_${safeName(f.insurerClaim || f.hsClaim || f.claimantName)}.docx`);
   }
 
   window.FastTrackV06Word = {exportDocx};
