@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="v06/coverage-report-0639.css?v=0639.2">
 <link rel="stylesheet" href="v06/report-finishing-0639.css?v=0639.6">
 <link rel="stylesheet" href="v06/electrical-0639.css?v=0639.11">
-<link rel="stylesheet" href="v06/report-spacing-0639.css?v=0639.13">
+<link rel="stylesheet" href="v06/report-spacing-0639.css?v=0639.15">
 </head>
 <body>
 <div class="app-shell">
@@ -35,7 +35,7 @@
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639.13: capa compacta, apuração padronizada e documentos editáveis.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.15 — Modalidade de vistoria e síntese de apuração.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
@@ -100,7 +100,12 @@
     <section class="screen" data-step="3">
       <div class="card">
         <span class="step-kicker">Etapa 3 de 7</span><h2>Vistoria e relação de danos</h2>
-        <label class="field required" for="inspectionDate">Data da vistoria</label><input id="inspectionDate" type="date" data-field>
+        <div class="grid2 inspection-fields">
+          <div><label class="field required" for="inspectionDate">Data da vistoria</label><input id="inspectionDate" type="date" data-field></div>
+          <div><label class="field" for="de-inspectionMode">Modalidade de vistoria</label>
+            <select id="de-inspectionMode"><option value="remota">REMOTA</option><option value="presencial">PRESENCIAL</option></select>
+          </div>
+        </div>
         <div class="narrative-editor" id="inspectionNarrativeEditor">
           <div class="narrative-editor-head">
             <div><label class="field required" for="inspectionNarrative">TEXTO DA VISTORIA</label><p class="helper">Texto preenchido automaticamente. Você pode editar conforme a vistoria.</p></div>
@@ -112,6 +117,10 @@
         <h3>Relação de danos</h3><p class="helper">Os valores reclamado e apurado são os totais do item. Informe o apurado ou use “Acatar valor reclamado”.</p>
         <div id="damageList"></div><button class="btn secondary" type="button" data-action="add-damage">+ Adicionar item de dano</button>
         <div class="financial-grid" id="financialSummary"></div><div id="damageCalculationPending" class="notice warn" role="status"></div>
+        <div class="assessment-editor">
+          <label class="field" for="assessmentSummary">SÍNTESE DE APURAÇÃO</label>
+          <textarea id="assessmentSummary" rows="6" data-field spellcheck="true" placeholder="Descreva os critérios adotados na apuração, os valores acatados e as justificativas para eventuais glosas ou ajustes."></textarea>
+        </div>
         <div class="nav-actions"><button class="btn secondary" type="button" data-go="2">Voltar</button><button class="btn primary" type="button" data-go="4">Continuar</button></div>
       </div>
     </section>
@@ -204,27 +213,29 @@
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="v06/brand-assets.js?v=0633"></script>
 <script src="v06/direct-report.js?v=0633"></script>
-<script src="v06/report-refinements-0639.js?v=0639.13"></script>
+<script src="v06/inspection-0639.js?v=0639.15"></script>
+<script src="v06/report-refinements-0639.js?v=0639.15"></script>
 <script src="v06/property-0639.js?v=0639.4"></script>
 <script src="v06/property-ui-0639.js?v=0639.5"></script>
 <script src="v06/cooperators-0639.js?v=0639.6"></script>
-<script src="v06/risk-card-0639.js?v=0639.13"></script>
+<script src="v06/risk-card-0639.js?v=0639.14"></script>
 <script src="v06/signatures-0636.js?v=0636"></script>
 <script src="v06/presentation-0636.js?v=0636"></script>
 <script src="v06/settlement-0639.js?v=0639.1"></script>
 <script src="v06/report-profile-aurora-0639.js?v=0639.3"></script>
 <script src="v06/policies-0639.js?v=0639.9"></script>
 <script src="v06/policies-ui-0639.js?v=0639.9"></script>
-<script src="v06/direct-layout-0639.js?v=0639.13"></script>
+<script src="v06/direct-layout-0639.js?v=0639.15"></script>
 <script src="v06/direct-word.js?v=0633"></script>
-<script src="v06/direct-word-0639.js?v=0639.13"></script>
-<script src="v06/billing-0639.js?v=0639.13"></script>
-<script src="v06/billing-zip-0639.js?v=0639.13"></script>
+<script src="v06/direct-word-0639.js?v=0639.15"></script>
+<script src="v06/billing-0639.js?v=0639.14"></script>
+<script src="v06/billing-zip-0639.js?v=0639.14"></script>
 <script src="v06/billing-ui-0639.js?v=0639.10"></script>
-<script src="v06/electrical-0639.js?v=0639.13"></script>
-<script src="v06/electrical-ui-0639.js?v=0639.13"></script>
-<script src="v06/indemnity-image-0639.js?v=0639.13"></script>
-<script src="v06/electrical-report-0639.js?v=0639.13"></script>
-<script src="v06/direct-app-0639.js?v=0639.13"></script>
+<script src="v06/electrical-0639.js?v=0639.15"></script>
+<script src="v06/electrical-ui-0639.js?v=0639.15"></script>
+<script src="v06/indemnity-image-0639.js?v=0639.14"></script>
+<script src="v06/term-pdf-0639.js?v=0639.14"></script>
+<script src="v06/electrical-report-0639.js?v=0639.15"></script>
+<script src="v06/direct-app-0639.js?v=0639.15"></script>
 </body>
 </html>

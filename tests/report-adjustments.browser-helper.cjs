@@ -10,7 +10,7 @@ module.exports=async({page,step,backup,restore,model,report,out})=>{
  }
  await page.locator('#regulatorOpinion').fill('Parecer manual preservado.');
  const list='1. Documento externo de teste\n2) Laudo ajustado\nComprovante adicional';
- await page.locator('#de-documentsList').fill(list);await step(7);await page.locator('[data-action="save-draft"]').click();await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);await step(4);
+ await page.locator('#de-documentsList').fill(list);await step(7);await page.locator('[data-action="save-draft"]').click();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent.includes('Rascunho salvo'));await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);await step(4);
  assert.equal(await page.locator('#de-documentsList').inputValue(),list);assert.equal(await page.locator('#regulatorOpinion').inputValue(),'Parecer manual preservado.');
  const edited=await backup();await restore(edited);await step(7);let docList=await page.locator('#reportPreview .document-list li').allTextContents();assert.deepEqual(docList,['Documento externo de teste','Laudo ajustado','Comprovante adicional']);
  await model('contingency');await step(7);assert(!(await page.locator('#reportPreview').innerText()).includes('Documento externo de teste'));await model('electrical');await step(4);assert.equal(await page.locator('#de-documentsList').inputValue(),list);

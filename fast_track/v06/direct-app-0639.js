@@ -23,7 +23,7 @@
   const simpleFields = [
     'insurerClaim','hsClaim','insurer','insured','claimantName','claimantCpf','riskAddress',
     'policyNumber','productName','broker','lossDate','lossTime','coverageName','inspectionDate','companyGroup','affiliatedCooperative','insuredCnpj',
-    'occurrenceNarrative','inspectionNarrative','mapFit','mapPosX','mapPosY','documentaryNarrative','regulatorOpinion','otherInsurance',
+    'occurrenceNarrative','inspectionNarrative','assessmentSummary','mapFit','mapPosX','mapPosY','documentaryNarrative','regulatorOpinion','otherInsurance',
     'otherInsuranceDetails','otherInsuranceStatement','bankName','bankAgency','bankAccount','noticeDate','scheduleDate',
     'reportCity','reportDate','regulatorName','regulatorCpf'
   ];
@@ -64,7 +64,7 @@
         insurerClaim:'',hsClaim:'',insurer:'',insured:'',companyGroup:'',affiliatedCooperative:'',insuredCnpj:'',lossTime:'',
         claimantName:'',claimantCpf:'',riskAddress:'',policyNumber:'',productName:'',
         broker:'ALPER CONSULTORIA E CORRETORA DE SEGUROS S/A',lossDate:'',
-        coverageName:'',inspectionDate:'',
+        coverageName:'',inspectionDate:'',inspectionMode:'remota',assessmentSummary:'',
         occurrenceNarrative:REPORT().occurrenceText(''),occurrenceNarrativeMode:'default',occurrenceNarrativeDate:'',
         inspectionNarrative:REPORT().inspectionText(''),inspectionNarrativeMode:'default',inspectionNarrativeDate:'',
         mapFit:'contain',mapPosX:'50',mapPosY:'50',noDocuments:false,
@@ -92,7 +92,7 @@
   function autoResizeTextarea(element) {
     if (!element) return;
     element.style.height = 'auto';
-    element.style.height = `${Math.max(132,element.scrollHeight)}px`;
+    if (element.clientHeight) element.style.height = Math.max(132,element.scrollHeight + element.offsetHeight - element.clientHeight) + 'px';
   }
 
   function narrativeConfig(kind) {
@@ -123,7 +123,7 @@
     const fields = state.fields;
     if (!force && fields[config.mode] === 'custom') return;
     fields[config.mode] = 'default';
-    fields[config.text] = ELECTRICAL().isElectrical(state) ? ELECTRICAL().defaultText(kind,fields,state.electrical) : REPORT()[config.generator](fields[config.official]);
+    fields[config.text] = ELECTRICAL().isElectrical(state) ? ELECTRICAL().defaultText(kind,fields,state.electrical) : REPORT()[config.generator](fields[config.official],kind==='inspection'?fields.inspectionMode:undefined);
     fields[config.baseline] = fields[config.official] || '';
   }
 
@@ -148,7 +148,13 @@
       warning.classList.toggle('hidden',!needsReview);
     }
     const updateButton = $(config.updateButton);
-    if (updateButton) updateButton.classList.toggle('hidden',!needsReview || !REPORT().isValidIsoDate(fields[config.official]));
+    if (updateButton) {
+      const canInsert = kind==='inspection' && fields[config.mode]==='custom' &&
+        String(fields[config.text] || '').trim() && !window.FastTrackReportRefinements.hasInspectionDate(fields[config.text]);
+      if (kind==='inspection') updateButton.textContent=canInsert?'Inserir modalidade e data':'Atualizar data no texto';
+      updateButton.classList.toggle('hidden',(!needsReview && !canInsert) || !REPORT().isValidIsoDate(fields[config.official]));
+      if (canInsert && needsReview) warning.textContent='Confira o texto personalizado. Você pode inserir a modalidade e a data antes do seu relato.';
+    }
   }
 
   function renderNarrativeControls(forceValue = false) {
@@ -159,7 +165,7 @@
   function handleOfficialDateChange(kind) {
     const config = narrativeConfig(kind);
     if (state.fields[config.mode] !== 'custom') syncNarrativeDefault(kind,true);
-    else if (kind === 'inspection' && !ELECTRICAL().isElectrical(state)) window.FastTrackReportRefinements.syncInspection(state.fields);
+    else if (kind === 'inspection') window.FastTrackReportRefinements.syncInspection(state.fields);
     renderNarrativeControl(kind,true);
   }
 
@@ -182,8 +188,10 @@
     const replacement = REPORT().longDate(official);
     let updated = current;
     const previous = REPORT().longDate(fields[config.baseline]);
-    if (kind === 'inspection' && !ELECTRICAL().isElectrical(state)) {
-      updated = window.FastTrackReportRefinements.inspectionText(fields);
+    if (kind === 'inspection') {
+      updated = window.FastTrackReportRefinements.hasInspectionDate(current)
+        ? window.FastTrackReportRefinements.inspectionText(fields)
+        : 'Vistoria ' + fields.inspectionMode + ' realizada no dia ' + replacement + '.\n' + current;
       if (updated === current) {
         alert('Não foi possível identificar com segurança a data mencionada no texto. Faça a correção manualmente.');
         return;
@@ -211,7 +219,7 @@
     const config = narrativeConfig(kind);
     if (!hasOwn(incoming,config.text)) {
       fields[config.mode] = 'default';
-      fields[config.text] = REPORT()[config.generator](fields[config.official]);
+      fields[config.text] = REPORT()[config.generator](fields[config.official],kind==='inspection'?fields.inspectionMode:undefined);
       fields[config.baseline] = fields[config.official] || '';
       return;
     }
@@ -219,7 +227,7 @@
     fields[config.mode] = hasOwn(incoming,config.mode) && ['default','custom'].includes(incoming[config.mode]) ? incoming[config.mode] : 'custom';
     fields[config.baseline] = hasOwn(incoming,config.baseline) ? String(incoming[config.baseline] || '') : String(fields[config.official] || '');
     if (fields[config.mode] === 'default') {
-      fields[config.text] = REPORT()[config.generator](fields[config.official]);
+      fields[config.text] = REPORT()[config.generator](fields[config.official],kind==='inspection'?fields.inspectionMode:undefined);
       fields[config.baseline] = fields[config.official] || '';
     }
   }
@@ -318,7 +326,6 @@
       if (!el) return;
       state.fields[id] = el.type === 'checkbox' ? el.checked : el.value;
     });
-    if (!ELECTRICAL().isElectrical(state)) window.FastTrackReportRefinements.syncInspection(state.fields);
     ELECTRICAL().syncAutomatic(state);
     window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
     for(const id of ['occurrenceNarrative','otherInsuranceStatement'])if($(id) && document.activeElement!==$(id))$(id).value=state.fields[id] ?? '';
@@ -330,6 +337,7 @@
     ELECTRICAL().syncAutomatic(state);
     window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
     electricalUI().render();
+    $('de-inspectionMode').value=state.fields.inspectionMode;
     simpleFields.forEach((id) => {
       const el = $(id);
       if (!el) return;
@@ -348,6 +356,7 @@
     renderSignatures();
     updateDerived();
     renderNarrativeControls(true);
+    autoResizeTextarea($('assessmentSummary'));
     COOPERATORS()?.render?.();
   }
 
@@ -394,9 +403,13 @@
     syncFieldsFromDom();
     if (step === 3) renderDamages();
     if (step === 4) electricalUI().refreshEquipmentLinks();
-    if (step === 7) renderReview();
+    if (step === 7) { renderReview(); electricalUI().renderTermPanel?.(); }
     qsa('.screen').forEach((section) => section.classList.toggle('active', section === screen));
     currentStep = step;
+    if (step === 3) {
+      autoResizeTextarea($('assessmentSummary'));
+      autoResizeTextarea($('inspectionNarrative'));
+    }
     qsa('#progress span').forEach((bar,index) => bar.classList.toggle('on',index < step));
     window.scrollTo({top:0,behavior:'instant'});
     scheduleSave();
@@ -681,6 +694,7 @@
       preview.innerHTML = dataUrl ? `<img src="${REPORT().attr(dataUrl)}" alt="Assinatura ${role==='regulator'?'do regulador':'do cooperado/segurado'}">` : '<span>Sem assinatura registrada</span>';
     }
     SIGNATURES().render();
+    electricalUI().renderTermSignature?.();
     if(!['regulator','claimant'].some(role=>state.signatureDetails?.[role]?.needsReview))$('signatureWarning').classList.add('hidden');
   }
 
@@ -900,18 +914,27 @@
   function normalizeState(data) {
     const base = createDefaultState();
     const incomingFields = data.fields || {};
-    const fields = {...base.fields,...(ELECTRICAL().isElectrical(data)?ELECTRICAL().newNarratives({...base.fields,...incomingFields},data.electrical):{}),...incomingFields};
-    if (!ELECTRICAL().isElectrical(data)) {
-    normalizeNarrativeFields(fields,incomingFields,'occurrence');
-    normalizeNarrativeFields(fields,incomingFields,'inspection');
-    window.FastTrackReportRefinements.syncInspection(fields);
-    if (!String(fields.documentaryNarrative || '').trim()) fields.documentaryNarrative = DOCUMENTARY_DEFAULT;
-    fields.regulatorOpinion = window.FastTrackReportRefinements.normalizeOpinion(fields.regulatorOpinion);
+    const inspectionMode = window.FastTrackInspection.savedMode(data);
+    const fields = {...base.fields,...incomingFields,inspectionMode};
+    fields.assessmentSummary = String(incomingFields.assessmentSummary ?? '');
+    if (ELECTRICAL().isElectrical(data)) {
+      const defaults = ELECTRICAL().newNarratives(fields,data.electrical);
+      for (const key of Object.keys(defaults)) if (!hasOwn(incomingFields,key)) fields[key]=defaults[key];
+      if (hasOwn(incomingFields,'inspectionNarrative') && incomingFields.inspectionNarrativeMode!=='default') {
+        fields.inspectionNarrativeMode='custom';
+        fields.inspectionNarrativeDate=incomingFields.inspectionNarrativeDate ?? fields.inspectionDate;
+      }
+    } else {
+      normalizeNarrativeFields(fields,incomingFields,'occurrence');
+      normalizeNarrativeFields(fields,incomingFields,'inspection');
+      if (!String(fields.documentaryNarrative || '').trim()) fields.documentaryNarrative = DOCUMENTARY_DEFAULT;
+      fields.regulatorOpinion = window.FastTrackReportRefinements.normalizeOpinion(fields.regulatorOpinion);
     }
     return SIGNATURES().ensure(ELECTRICAL().normalize({
       ...base,
       ...data,
       version:VERSION,
+      electrical:{...data.electrical,inspectionMode},
       fields,
       map:data.map || null,
       cooperatorSelection:COOPERATORS()?.normalizeSelection?.(data.cooperatorSelection) || null,
@@ -1121,6 +1144,7 @@
     if (target.matches('[data-field]')) {
       const old=state.fields[target.id];
       state.fields[target.id]=target.type==='checkbox'?target.checked:target.value;
+      if (target.id==='assessmentSummary') autoResizeTextarea(target);
       if (target.id==='otherInsuranceStatement')state.fields.otherInsuranceStatementMode='custom';
       if (target.id==='lossDate' && old!==state.fields[target.id]) handleOfficialDateChange('occurrence');
       if (target.id==='inspectionDate' && old!==state.fields[target.id]) handleOfficialDateChange('inspection');
@@ -1142,6 +1166,19 @@
     if (evidenceCard && target.matches('[data-evidence-caption]')) {
       syncCauseEvidenceCard(evidenceCard);invalidateSignatures();scheduleSave();
     }
+  });
+
+  $('de-inspectionMode').addEventListener('change',event=>{
+    const f=state.fields,mode=event.target.value;
+    if (mode===f.inspectionMode) return;
+    f.inspectionMode=mode;
+    state.electrical.inspectionMode=mode;
+    if (f.inspectionNarrativeMode==='custom') {
+      f.inspectionNarrative=window.FastTrackInspection.changeMode(f.inspectionNarrative,mode);
+    } else syncNarrativeDefault('inspection',true);
+    renderNarrativeControl('inspection',true);
+    invalidateSignatures();
+    scheduleSave();
   });
 
   $('mapDrop').addEventListener('click',()=>$('mapInput').click());
@@ -1177,7 +1214,14 @@
       switchType:type=>{
         syncFieldsFromDom();
         const defaults=createDefaultState().fields;
-        if(ELECTRICAL().switchType(state,type,defaults)){invalidateSignatures();applyStateToDom();scheduleSave();}
+        if(ELECTRICAL().switchType(state,type,defaults)){
+          const f=state.fields;
+          if (f.inspectionNarrativeMode==='custom') {
+            if (f.inspectionNarrativeDate!==f.inspectionDate) window.FastTrackReportRefinements.syncInspection(f);
+            f.inspectionNarrative=window.FastTrackInspection.changeMode(f.inspectionNarrative,f.inspectionMode);
+          }
+          invalidateSignatures();applyStateToDom();scheduleSave();
+        }
       }
     });
     await SIGNATURES().init({getState:()=>state,loadProfile:()=>dbGet(PROFILE_KEY),saveProfile:profile=>dbSet(profile,PROFILE_KEY),applyFields:applyStateToDom,onChange:()=>{state.finalizedAt=null;renderSignatures();scheduleSave();}});

@@ -43,14 +43,17 @@
     return result;
   }
   function tableRow(values,widths,{header=false,summary=false,term=false}={}) {
-    return `<div class="electrical-report-row${header?' electrical-report-header':''}${summary?' electrical-summary-row':''}" style="grid-template-columns:${widths.map(w=>w+'fr').join(' ')}">${values.map((v,i)=>`<div style="text-align:${i===0?'left':summary?'right':'center'};${term?'padding:.3mm 1.5mm':''}">${esc(v)}</div>`).join('')}</div>`;
+    return `<div class="electrical-report-row${header?' electrical-report-header':''}${summary?' electrical-summary-row':''}" style="grid-template-columns:${widths.map(w=>w+'fr').join(' ')}">${values.map((v,i)=>`<div style="text-align:${term?'left':i===0?'left':summary?'right':'center'};${term?'padding:.3mm 1.5mm':''}">${esc(v)}</div>`).join('')}</div>`;
   }
   function paginate(state,entries,{term=false}={}) {
-    const p=L.createFlowPaginator();
-    const h=title=>title?`<div class="doc-section"${term?' style="margin:2mm 0 1mm;font-size:12pt"':''}>${esc(title)}</div>`:'';
+    const p=L.createFlowPaginator({pageClass:term?'utility-term-page':''});
+    const h=title=>title?`<div class="doc-section${term?' term-heading':''}">${esc(title)}</div>`:'';
     try {
       for(const b of entries) {
-        if(b.kind==='text') {if(b.text)p.addTextSection(h(b.title),b.text);else if(b.title)p.add(h(b.title),{keepWithNext:'<p class="doc-text">Texto</p>'});}
+        if(b.kind==='text') {if(term && b.text===E.LEGAL)p.add('<p class="doc-text">'+esc(b.text)+'</p>');else if(b.text)p.addTextSection(h(b.title),b.text);else if(b.title)p.add(h(b.title),{keepWithNext:'<p class="doc-text">Texto</p>'});}
+        else if(term && b.termIdentification) {
+          for(const [label,value] of b.rows)p.add('<p class="term-identification'+(value==='Não informado' && /protocolo/i.test(label)?' term-pending':'')+'">'+esc(label)+': '+esc(value)+'</p>');
+        }
         else if(b.kind==='table') {
           const header=b.headers?tableRow(b.headers,b.widths,{header:true,term}):'',prefix=h(b.title)+header;
           if(b.summary || b.keep)p.add(prefix+b.rows.map(row=>tableRow(row,b.widths,{summary:b.summary})).join(''));
@@ -63,6 +66,7 @@
           const calc=R.calculate(state);
           for(const note of calc.pending || [])p.addTextSection('','Pendência da apuração: '+note);
           p.add(L.financialSummary(calc));
+          p.addAssessmentSummary(state.fields.assessmentSummary);
         }
         else if(b.kind==='list'){if(b.items.length)p.addList({prefix:h(b.title),continuationPrefix:h(b.title),rows:b.items.map(x=>'<li>'+esc(x)+'</li>')});else p.addTextSection(h(b.title),'Nenhum documento relacionado.');}
         else if(b.kind==='equipment') {
@@ -84,7 +88,7 @@
         }
         else if(b.kind==='image')p.add(`<figure class="electrical-document-page"><div class="electrical-document-frame"><img src="${esc(b.dataUrl)}" alt="Página documental selecionada"></div><figcaption class="doc-caption">${esc(b.caption)}</figcaption></figure>`);
         else if(b.kind==='signatures')p.add(window.FastTrackPresentation.signatureHtml(state));
-        else if(b.kind==='declarant')p.add(`<div class="electrical-declarant"><div>________________________________________</div><p>Assinatura do declarante</p><p>${esc(b.name)}<br>CPF/CNPJ: ${esc(b.document)}</p></div>`);
+        else if(b.kind==='declarant')p.add('<div class="electrical-declarant">'+(b.closing?'<p>'+esc(b.closing).replaceAll('\n','<br>')+'</p>':'')+(b.signature?'<img class="term-signature" src="'+esc(b.signature)+'" alt="Assinatura do cooperado">':'<div class="term-manual-space"></div>')+'<div>________________________________________</div><p>Assinatura do declarante</p><p>'+esc(b.name)+'<br>CPF/CNPJ: '+esc(b.document)+'</p></div>');
       }
       return p.finish().map(html=>({html}));
     } finally {p.destroy();}
@@ -101,17 +105,20 @@
   async function composeWord(ctx,entries,{term=false}={}) {
     const {state,d,para,heading,narrativeParagraphs,caption,run,tcell,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline,settlementTable}=ctx;
     const {Paragraph,ImageRun,Table,TableRow,TableCell,WidthType,TableLayoutType,AlignmentType,VerticalAlign,HeightRule}=d,children=[];
-    const imageParagraph=async(dataUrl,maxW,maxH,border=true)=>{
+    const imageParagraph=async(dataUrl,maxW,maxH,border=true,alignment=AlignmentType.CENTER)=>{
       const image=await canvasBytes(dataUrl,2200,3000),scale=Math.min(maxW/image.width,maxH/image.height,1);
-      return new Paragraph({children:[new ImageRun({data:image.data,type:'png',...(border?{outline:attachmentOutline}:{}),transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{before:0,after:80},keepNext:true,keepLines:true});
+      return new Paragraph({children:[new ImageRun({data:image.data,type:'png',...(border?{outline:attachmentOutline}:{}),transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment,spacing:{before:0,after:80},keepNext:true,keepLines:true});
     };
     for(const b of entries) {
-      if(b.title && b.kind!=='settlement')children.push(term?para(b.title,{font:'Arial Black',size:24,bold:true,before:80,after:80,line:360,keepNext:true,keepLines:true}):heading(b.title));
-      if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{line:360,after:0,keepLines:true})):narrativeParagraphs(b.text)));
+      if(b.title && b.kind!=='settlement')children.push(term?para(b.title,{font:'Arial',size:24,bold:true,alignment:AlignmentType.CENTER,before:120,after:160,line:276,keepNext:true,keepLines:true}):heading(b.title));
+      if(b.kind==='text')children.push(...(term?b.text.split('\n').filter(Boolean).map(line=>para(line,{size:24,line:276,after:100,keepLines:b.text===E.LEGAL})):narrativeParagraphs(b.text)));
+      else if(term && b.termIdentification) {
+        for(const [label,value] of b.rows)children.push(para(label+': '+value,{size:24,line:276,after:80,alignment:AlignmentType.LEFT,keepLines:true,color:value==='Não informado' && /protocolo/i.test(label)?'CC0000':'111111',bold:value==='Não informado' && /protocolo/i.test(label)}));
+      }
       else if(b.kind==='table') {
-        const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:21,margins:{top:term?0:80,bottom:term?0:80,left:50,right:50}}));
+        const cells=(row,header,index)=>row.map((value,i)=>tcell(String(value).split('\n'),{width:b.widths[i],align:term?AlignmentType.LEFT:i===0?AlignmentType.LEFT:b.summary?AlignmentType.RIGHT:AlignmentType.CENTER,bold:header||b.summary&&index===b.rows.length-1,border:horizontalBorder({bottom:header || !b.summary}),keepNext:header || (b.summary||b.keep)&&index<b.rows.length-1,size:term?24:21,line:term?276:360,margins:{top:term?40:80,bottom:term?40:80,left:50,right:50}}));
         children.push(new Paragraph({spacing:{after:0,line:1},keepNext:true}));
-        children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:b.widths.map(w=>Math.round(w*90.72)),borders:noBorder,rows:[...(b.headers?[new TableRow({cantSplit:true,tableHeader:true,children:cells(b.headers,true,0)})]:[]),...b.rows.map((row,i)=>new TableRow({cantSplit:true,children:cells(row,false,i)}))]}));
+        children.push(new Table({width:{size:term?9780:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:b.widths.map(w=>Math.round(w*(term?97.8:90.72))),borders:noBorder,rows:[...(b.headers?[new TableRow({cantSplit:true,tableHeader:true,children:cells(b.headers,true,0)})]:[]),...b.rows.map((row,i)=>new TableRow({cantSplit:true,children:cells(row,false,i)}))]}));
       }
       else if(b.kind==='settlement')children.push(...settlementTable({title:b.title}));
       else if(b.kind==='list')children.push(...(b.items.length?b.items.map((v,i)=>para((i+1)+'. '+v,{alignment:AlignmentType.LEFT,indent:{left:360,hanging:360},after:40,keepLines:true})): [para('Nenhum documento relacionado.')]));
@@ -134,13 +141,27 @@
         }
         children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:cells})]}));
       }
-      else if(b.kind==='declarant')children.push(para('________________________________________',{before:term?80:500,after:0,line:360,keepNext:true}),para('Assinatura do declarante',{after:0,line:360,keepNext:true}),para(b.name,{after:0,line:360,keepNext:true}),para('CPF/CNPJ: '+b.document,{after:0,line:360}));
+      else if(b.kind==='declarant') {
+        const items=[
+          ...(b.closing?b.closing.split('\n').filter(Boolean).map(line=>para(line,{size:term?24:22,after:0,before:0,line:term?276:360,keepNext:true})):[]),
+          ...(b.signature?[await imageParagraph(b.signature,230,82,false,AlignmentType.LEFT)]:[para('',{before:term?400:500,after:0,keepNext:true})]),
+          para('________________________________________',{size:term?24:22,before:0,after:0,line:term?276:360,keepNext:true}),
+          para('Assinatura do declarante',{size:term?24:22,after:0,line:term?276:360,keepNext:true}),
+          para(b.name,{size:term?24:22,after:0,line:term?276:360,keepNext:true}),
+          para('CPF/CNPJ: '+b.document,{size:term?24:22,after:0,line:term?276:360})
+        ];
+        children.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:[new TableCell({children:items,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}})]})]}));
+      }
     }
     return children;
   }
   function exportWord(state){return window.FastTrackV06Word.exportDocx(state,{coverTitle:'RELATÓRIO DE REGULAÇÃO',filenamePrefix:'Relatorio_Danos_Eletricos',compose:ctx=>composeWord(ctx,blocks(state))});}
-  function exportTermWord(state){const errors=E.termErrors(state);if(errors.length)throw Error('Preencha: '+errors.join('; '));return window.FastTrackV06Word.exportDocx(state,{coverTitle:'TERMO DE AVISO À CONCESSIONÁRIA',filenamePrefix:'Termo_Aviso_Concessionaria',includeCover:false,compose:ctx=>composeWord(ctx,E.termBlocks(state),{term:true})});}
-  function termHTML(state){return htmlPages(paginate(state,E.termBlocks(state),{term:true}));}
-  window.FastTrackElectricalReport={blocks,buildContents,exportWord,exportTermWord,termHTML};
+  function exportTermWord(state){return window.FastTrackV06Word.exportDocx(state,{coverTitle:'TERMO DE AVISO À CONCESSIONÁRIA',filename:E.termFilename(state)+'.docx',includeCover:false,stationery:E.termBrand(state),compose:ctx=>composeWord(ctx,E.termBlocks(state),{term:true})});}
+  function exportTermPdf(state){return window.FastTrackTermPdf.download(state,E.termBlocks(state));}
+  function termHTML(state){
+    const pages=paginate(state,E.termBlocks(state),{term:true}),brand=E.termBrand(state);
+    return pages.map((page,i)=>'<section class="report-page utility-term-page"><img class="term-logo" src="'+esc(brand.logo)+'" alt="'+esc(brand.name)+'"><div class="report-content">'+page.html+'</div><div class="term-footer">'+esc(brand.website)+'</div><div class="term-page-number">'+(i+1)+' de '+pages.length+'</div></section>').join('');
+  }
+  window.FastTrackElectricalReport={blocks,buildContents,exportWord,exportTermWord,exportTermPdf,termHTML};
 })();
 
