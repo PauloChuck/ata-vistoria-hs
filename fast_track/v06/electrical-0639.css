@@ -5,3 +5,17 @@
 
 .term-identity{margin:12px 0}.term-identity>div{display:grid;grid-template-columns:minmax(140px,1fr) 2fr;gap:12px;padding:5px 0;border-bottom:1px solid #ddd}.term-identity dt{font-weight:700}.term-identity dd{margin:0;overflow-wrap:anywhere}.term-item{padding:12px 0;border-bottom:1px solid #ddd}.term-item textarea{font-weight:400;width:100%;box-sizing:border-box}.term-signature-preview{min-height:72px;padding:10px 0}.term-signature-preview img{max-width:260px;max-height:100px;object-fit:contain;border:0}.term-signature{display:block;max-width:60mm;height:22mm;object-fit:contain;object-position:left;border:0!important}.term-manual-space{height:14mm}.electrical-declarant p{margin:0!important}.electrical-declarant{margin-top:3mm}.electrical-declarant img{border:0!important}
 @media(max-width:600px){.term-identity>div{grid-template-columns:1fr;gap:2px}.electrical-term .actions{display:flex;flex-direction:column}.electrical-term input,.electrical-term textarea{min-width:0;max-width:100%;box-sizing:border-box}}
+
+.report-page.utility-term-page{padding:25mm 7.5mm 25mm 30mm;font:12pt Arial,sans-serif}
+.report-page.utility-term-page .report-content{height:247mm}
+.report-page.utility-term-page .report-content,.report-page.utility-term-page .report-content *{line-height:1.15!important}
+.utility-term-page .term-heading{font:700 12pt Arial,sans-serif;text-align:center;margin:8pt 0 8pt}
+.utility-term-page .report-content>.term-heading:first-child{margin-top:0;margin-bottom:12pt}
+.utility-term-page .term-identification{font:12pt Arial,sans-serif;margin:0 0 4pt;overflow-wrap:anywhere}
+.utility-term-page .term-pending{font-weight:bold;color:#c00}
+.utility-term-page .doc-text{font:12pt Arial,sans-serif;margin:0 0 5pt;text-align:justify}
+.utility-term-page .electrical-report-row{font-size:12pt}
+.utility-term-page .electrical-declarant{font-size:12pt;margin-top:5pt}
+.utility-term-page .term-logo{position:absolute;right:14mm;top:8mm;width:60mm;height:13mm;object-fit:contain}
+.utility-term-page .term-footer{position:absolute;bottom:13mm;right:7.5mm;font:10pt Arial,sans-serif;color:#0563c1}
+.utility-term-page .term-page-number{position:absolute;bottom:7mm;right:7.5mm;font:8pt Arial,sans-serif;color:#111}

@@ -182,20 +182,24 @@
     const t=termData(state),safe=v=>clean(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'');
     return ['Termo_Aviso_Concessionaria',safe(t.claim)||'Sinistro_nao_informado',safe(t.name)||'Declarante_nao_informado'].join('_');
   }
+  function termBrand(state) {
+    const sompo=/\bSOMPO\b/i.test(clean(state.fields?.insurer));
+    return sompo?{name:'SOMPO Seguros',logo:'v06/term-sompo.png?rev=0639.14',website:'www.sompo.com.br'}:{name:'Horizon Servitas',logo:root.FastTrackV06Report?.ASSETS.logo,website:'www.horizonservitas.com'};
+  }
   function termBlocks(state) {
     const t=termData(state),shown=v=>clean(v)||'Não informado';
     return [
       {kind:'text',title:'TERMO DE AVISO À CONCESSIONÁRIA',text:''},
       {kind:'table',rows:[['Nome do segurado/cooperado declarante',shown(t.name)],['CPF/CNPJ',shown(t.document)],['Endereço',shown(t.address)],['Aviso de sinistro nº',shown(t.claim)],['Concessionária',shown(t.utility)],['Protocolo nº',shown(t.protocol)],['Data do protocolo',shown(date(t.protocolDate))],...(t.unit?[['Unidade consumidora',t.unit]]:[]),['Data da ocorrência',shown(date(t.occurrenceDate))]],widths:[37,63],termIdentification:true},
       {kind:'text',title:'INFORMAÇÕES DO PROTOCOLO',text:t.description},
-      {kind:'table',headers:['Quantidade','Equipamento / item','Dano ocasionado'],rows:t.equipment.map(e=>[shown(e.quantity),shown(e.description),shown(e.damage)]),widths:[15,47,38],termItems:true},
+      {kind:'table',headers:['Qtd. / un.','Equipamento / item','Dano ocasionado'],rows:t.equipment.map(e=>[shown(e.quantity),shown(e.description),shown(e.damage)]),widths:[15,47,38],termItems:true},
       ...(t.notes?[{kind:'text',text:'Observações: '+t.notes}]:[]),
       ...(t.response?[{kind:'text',text:'Resposta informada: '+t.response}]:[]),
       {kind:'text',text:LEGAL},
       {kind:'declarant',closing:[t.city,longDate(t.issueDate)].filter(Boolean).join(', ')+(t.city||t.issueDate?'.':'')+'\nAtenciosamente,',name:shown(t.name),document:shown(t.document),signature:t.signature}
     ];
   }
-  const api={TYPE,TEXT_KEYS,OPINION,DOCUMENTS,documentList,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentLabel,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termOptions,termIdentity,prepareTerm,defaultTermIds,termItems,termNarrative,termData,termErrors,termFilename,termBlocks,validDate,date};
+  const api={TYPE,TEXT_KEYS,OPINION,DOCUMENTS,documentList,DOCUMENTARY,SALVAGE,RECOVERY,RECOVERY_FORM,OCCURRENCES,LEGAL,isElectrical,ensure,normalize,defaults,newNarratives,switchType,defaultText,syncAutomatic,chooseOccurrence,equipment,equipmentLabel,equipmentDetails,priorText,salvageText,chronology,documentLabel,attachments,termOptions,termIdentity,prepareTerm,defaultTermIds,termItems,termNarrative,termData,termErrors,termFilename,termBrand,termBlocks,validDate,date};
   root.FastTrackElectrical=api;
   if(typeof module!=='undefined')module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

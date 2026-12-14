@@ -16,23 +16,20 @@
   async function build(state,blocks) {
     const {PDFDocument,StandardFonts,rgb}=await loadLibrary();
     const doc=await PDFDocument.create(),regular=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
-    const black=rgb(.067,.067,.067),gray=rgb(.65,.65,.65),blue=rgb(.16,.66,.88),assets=window.FastTrackV06Report.ASSETS;
+    const black=rgb(.067,.067,.067),gray=rgb(.65,.65,.65),blue=rgb(.02,.39,.76),brand=window.FastTrackElectrical.termBrand(state);
     const embed=async url=>{
       const source=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('Não foi possível carregar a imagem do termo.'));i.src=url;});
       const canvas=document.createElement('canvas');canvas.width=source.naturalWidth;canvas.height=source.naturalHeight;canvas.getContext('2d').drawImage(source,0,0);
       return doc.embedPng(await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer());
     };
-    const [logo,watermark,footer]=await Promise.all([embed(assets.logo),embed(assets.watermark),embed(assets.footer)]);
-    const left=85,width=453.5,top=742,bottom=75,size=10.5,line=15.75,pages=[];
+    const logo=await embed(brand.logo);
+    const left=85.05,width=489,top=771,bottom=71,size=12,line=13.8,pages=[];
     let page,y;
     const fitImage=(img,maxW,maxH)=>{const scale=Math.min(maxW/img.width,maxH/img.height);return {width:img.width*scale,height:img.height*scale};};
     function nextPage() {
       page=doc.addPage([595.28,841.89]);pages.push(page);y=top;
-      const brand=fitImage(logo,194.17,93.54);page.drawImage(logo,{x:566.93-brand.width,y:839.06-(93.54+brand.height)/2,...brand});
-      const mark=fitImage(watermark,453.54,338.03);page.drawImage(watermark,{x:85.04+(453.54-mark.width)/2,y:251.93+(338.03-mark.height)/2,...mark});
-      const foot=fitImage(footer,62.93,46.77);page.drawImage(footer,{x:0,y:22.96,...foot});
-      page.drawText('Matriz - Rua XV de novembro 1336, salas 34 e 35 - Blumenau - SC - CEP 89010-903',{x:77.95,y:55,font:regular,size:8,color:blue});
-      page.drawText('www.horizonservitas.com +55 47 3326-1844',{x:77.95,y:38,font:regular,size:8,color:blue});
+      const mark=fitImage(logo,170,37);page.drawImage(logo,{x:555.6-mark.width,y:818.5-mark.height,...mark});
+      page.drawText(brand.website,{x:left+width-regular.widthOfTextAtSize(brand.website,10),y:37,font:regular,size:10,color:blue});
     }
     const normalize=text=>String(text ?? '').replace(/\u202f|\u00a0/g,' ').replace(/\r/g,'');
     function wrap(text,max,font=regular,fontSize=size) {
@@ -51,10 +48,10 @@
       return lines;
     }
     function ensure(height){if(y-height<bottom)nextPage();}
-    function textLines(lines,{font=regular,fontSize=size,x=left,spacing=line}={}){
-      for(const value of lines){ensure(spacing);page.drawText(value,{x,y:y-fontSize,font,size:fontSize,color:black});y-=spacing;}
+    function textLines(lines,{font=regular,fontSize=size,x=left,spacing=line,color=black}={}){
+      for(const value of lines){ensure(spacing);page.drawText(value,{x,y:y-fontSize,font,size:fontSize,color});y-=spacing;}
     }
-    function heading(title){ensure(40);textLines(wrap(title,width,bold,12),{font:bold,fontSize:12,spacing:18});y-=4;}
+    function heading(title){ensure(44);if(y<top)y-=8;for(const value of wrap(title,width,bold,12))textLines([value],{font:bold,x:left+(width-bold.widthOfTextAtSize(value,12))/2});y-=10;}
     function table(block) {
       const widths=block.widths.map(v=>width*v/100),header=block.headers;
       const linesFor=row=>row.map((v,i)=>wrap(v,widths[i]-9));
@@ -83,7 +80,8 @@
     nextPage();
     for(const block of blocks) {
       if(block.title)heading(block.title);
-      if(block.kind==='text' && block.text){textLines(wrap(block.text,width));y-=4;}
+      if(block.kind==='text' && block.text){if(block.text===window.FastTrackElectrical.LEGAL)ensure(wrap(block.text,width).length*line+5);for(const paragraph of block.text.split('\n').filter(Boolean)){textLines(wrap(paragraph,width));y-=5;}}
+      else if(block.termIdentification){for(const [label,value] of block.rows){const missing=value==='Não informado' && /protocolo/i.test(label),font=missing?bold:regular;textLines(wrap(label+': '+value,width,font),{font,color:missing?rgb(.8,0,0):black});y-=4;}}
       else if(block.kind==='table')table(block);
       else if(block.kind==='declarant'){
         const closing=wrap(block.closing,width),name=wrap(block.name,width),identity=wrap('CPF/CNPJ: '+block.document,width);
@@ -97,7 +95,7 @@
         textLines(['Assinatura do declarante']);textLines(name);textLines(identity);
       }
     }
-    pages.forEach((p,i)=>p.drawText((i+1)+' de '+pages.length,{x:530,y:17,font:regular,size:8,color:black}));
+    pages.forEach((p,i)=>{const label=(i+1)+' de '+pages.length;p.drawText(label,{x:left+width-regular.widthOfTextAtSize(label,8),y:20,font:regular,size:8,color:black});});
     doc.setTitle('Termo de Aviso à Concessionária');doc.setAuthor('Horizon Servitas');
     return new Blob([await doc.save()],{type:'application/pdf'});
   }

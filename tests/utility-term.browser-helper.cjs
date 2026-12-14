@@ -17,6 +17,8 @@ module.exports=async({page,step,backup,restore,model,report,download,out})=>{
  let body=await term();for(const text of ['000AB/2026-09','15/09/2026','03/08/2026','Motor revisado para a comunicação','Falha no bobinado'])assert(body.includes(text),text);
  assert(!body.includes('Inversor fotovoltaico'));assert.equal(await page.locator('#electricalTermPreview .term-signature').count(),1);
  assert.equal(await page.locator('#electricalTermPreview .term-signature').evaluate(e=>getComputedStyle(e).borderTopWidth),'0px');
+ assert.equal(await page.locator('#electricalTermPreview .report-watermark').count(),0);assert.equal(await page.locator('#electricalTermPreview .term-logo').getAttribute('alt'),'SOMPO Seguros');
+ assert.equal(await page.locator('#electricalTermPreview .term-heading').first().evaluate(e=>getComputedStyle(e).textAlign),'center');assert.equal(await page.locator('#electricalTermPreview .term-identification').count(),9);
  await download(()=>page.locator('[data-de-action="word-term"]').click(),'term-partial.docx');
  await download(()=>page.locator('[data-de-action="pdf-term"]').click(),'term-partial.pdf');
  await page.screenshot({path:path.join(out,'term-panel.png'),fullPage:true});

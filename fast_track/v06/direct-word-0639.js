@@ -55,7 +55,7 @@
     setTimeout(() => URL.revokeObjectURL(url),60000);
   }
 
-  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track",filename = null} = {}) {
+  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track",filename = null,stationery = null} = {}) {
     const d = requireDocx();
     const {
       Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,
@@ -502,6 +502,12 @@
 
     }
 
+    let outputHeader=header,outputFooter=footer;
+    if(stationery) {
+      const mark=await canvasBytes(stationery.logo,1000,400),scale=Math.min(226/mark.width,48/mark.height);
+      outputHeader=new Header({children:[new Paragraph({children:[new ImageRun({data:mark.data,type:'png',transformation:{width:Math.round(mark.width*scale),height:Math.round(mark.height*scale)}})],alignment:AlignmentType.RIGHT,indent:{right:360},spacing:{after:0,line:240}})]});
+      outputFooter=new Footer({children:[para(stationery.website,{size:20,color:'0563C1',alignment:AlignmentType.RIGHT,line:240,after:40}),new Paragraph({children:[new TextRun({children:[PageNumber.CURRENT],font:'Arial',size:16})],alignment:AlignmentType.RIGHT,spacing:{after:0,line:240}})]});
+    }
     const doc = new Document({
       creator:'Horizon Servitas',
       features:{updateFields:true},
@@ -509,9 +515,9 @@
       description:'Relatório gerado pelo aplicativo Fast Track',
       styles:{default:{document:{run:{font:'Arial',size:22,color:BLACK},paragraph:{spacing:{line:360,after:160}}}}},
       sections:[{
-        properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:{top:284,right:1134,bottom:284,left:1701,header:57,footer:0,gutter:0}}},
-        headers:{default:header,first:firstHeader},
-        footers:{default:footer,first:footer},
+        properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:stationery?{top:1417,right:424,bottom:1417,left:1701,header:324,footer:324,gutter:0}:{top:284,right:1134,bottom:284,left:1701,header:57,footer:0,gutter:0}}},
+        headers:{default:outputHeader,first:stationery?outputHeader:firstHeader},
+        footers:{default:outputFooter,first:outputFooter},
         children
       }]
     });

@@ -95,11 +95,11 @@
     </div>`;
   }
 
-  function createFlowPaginator() {
+  function createFlowPaginator({pageClass = ''} = {}) {
     const host = document.createElement('div');
     host.setAttribute('aria-hidden','true');
     host.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;visibility:hidden;pointer-events:none;z-index:-10000';
-    host.innerHTML = '<section class="report-page"><div class="report-content"></div></section>';
+    host.innerHTML = `<section class="report-page ${pageClass}"><div class="report-content"></div></section>`;
     document.body.appendChild(host);
     const probe = host.querySelector('.report-content');
     const pages = [[]];
