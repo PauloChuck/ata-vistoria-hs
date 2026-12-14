@@ -42,6 +42,7 @@
   let state = createDefaultState();
   let saveTimer = null;
   let currentStep = 1;
+  let mapRequest = 0;
   let activeSignatureRole = null;
   let activeSignatureIdentity = null;
   let signatureDirty = false;
@@ -333,6 +334,7 @@
   }
 
   function applyStateToDom() {
+    $('mapMessage').textContent = '';
     ELECTRICAL().ensure(state);
     ELECTRICAL().syncAutomatic(state);
     window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
@@ -511,13 +513,63 @@
     return canvas.toDataURL('image/jpeg',quality);
   }
 
-  async function setMapFromFile(file) {
-    if (!file || !file.type.startsWith('image/')) return;
+  const noClipboardImage = 'Nenhuma imagem encontrada na área de transferência. Faça uma captura de tela e tente novamente.';
+  const isImage = type => /^image\//i.test(type);
+
+  // A single paste can expose the same image as both a File and a DataTransferItem.
+  function transferImage(transfer) {
+    const file = Array.from(transfer?.files || []).find(f => isImage(f.type));
+    if (file) return file;
+    for (const item of transfer?.items || []) {
+      if (!isImage(item.type)) continue;
+      const image = item.getAsFile?.();
+      if (image) return image;
+    }
+    return null;
+  }
+
+  async function clipboardImage() {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find(isImage);
+      if (type) return item.getType(type);
+    }
+    return null;
+  }
+
+  async function importMap({file, fromClipboard}) {
+    const request = ++mapRequest, owner = state;
+    const current = () => request === mapRequest && owner === state;
+    const message = $('mapMessage');
+    message.textContent = '';
+    if (fromClipboard) {
+      try {
+        file = await clipboardImage();
+      } catch (error) {
+        if (current()) message.textContent = error?.name === 'NotFoundError'
+          ? noClipboardImage : 'Pressione Ctrl + V para colar a imagem capturada.';
+        return;
+      }
+      if (!current()) return;
+    }
+    if (!file || !isImage(file.type)) {
+      message.textContent = fromClipboard ? noClipboardImage : 'Selecione ou solte um arquivo de imagem.';
+      return;
+    }
+    let dataUrl;
+    try {
+      dataUrl = await compressImage(file,2000,1500,.94);
+      if (!dataUrl.startsWith('data:image/')) throw Error('Imagem inválida');
+    } catch {
+      if (current()) message.textContent = 'Não foi possível abrir a imagem. Tente outra captura ou selecione um arquivo de imagem.';
+      return;
+    }
+    // An older read must not replace a newer image, undo removal or affect a restored case.
+    if (!current() || state.map?.dataUrl === dataUrl) return;
     invalidateSignatures();
-    const dataUrl = await compressImage(file,2000,1500,.9);
-    state.map = {dataUrl,name:file.name,fit:state.fields.mapFit || 'contain',posX:state.fields.mapPosX || '50',posY:state.fields.mapPosY || '50'};
+    state.map = {dataUrl,name:file.name || 'localizacao.jpg',fit:state.fields.mapFit || 'contain',posX:state.fields.mapPosX || '50',posY:state.fields.mapPosY || '50'};
     renderMap();
     scheduleSave();
+    if (currentStep === 7) renderReview();
   }
 
   function renderMap() {
@@ -1088,8 +1140,11 @@
       const card=button.closest('.damage-card');syncDamageCard(card);const i=state.damages.findIndex(d=>d.id===card.dataset.id);swap(state.damages,i,action.endsWith('up')?-1:1);invalidateSignatures();renderDamages();scheduleSave();
     } else if (action==='accept-claimed') {
       const card=button.closest('.damage-card');syncDamageCard(card);const item=state.damages.find(d=>d.id===card.dataset.id);item.assessedTotal=item.claimedTotal;invalidateSignatures();renderDamages();scheduleSave();
-    } else if (action==='remove-map') { invalidateSignatures();state.map=null;renderMap();scheduleSave(); }
-    else if (action==='remove-photo') {
+    } else if (action==='remove-map') {
+      ++mapRequest;
+      $('mapMessage').textContent = '';
+      invalidateSignatures();state.map=null;renderMap();scheduleSave();
+    } else if (action==='remove-photo') {
       const id=button.closest('.photo-card').dataset.id;invalidateSignatures();state.photos=state.photos.filter(p=>p.id!==id);renderPhotos();scheduleSave();
     } else if (action==='move-photo-up' || action==='move-photo-down') {
       const card=button.closest('.photo-card');const i=state.photos.findIndex(p=>p.id===card.dataset.id);swap(state.photos,i,action.endsWith('up')?-1:1);invalidateSignatures();renderPhotos();scheduleSave();
@@ -1181,15 +1236,30 @@
     scheduleSave();
   });
 
-  $('mapDrop').addEventListener('click',()=>$('mapInput').click());
-  $('mapDrop').addEventListener('keydown',(e)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('mapInput').click();}});
+  $('mapSelect').addEventListener('click',()=>$('mapInput').click());
+  $('mapPaste').addEventListener('click',()=>importMap({fromClipboard:true}));
   $('mapDrop').addEventListener('dragover',(e)=>{e.preventDefault();});
-  $('mapDrop').addEventListener('drop',(e)=>{e.preventDefault();setMapFromFile(e.dataTransfer.files?.[0]);});
-  $('mapInput').addEventListener('change',()=>{setMapFromFile($('mapInput').files?.[0]);$('mapInput').value='';});
+  $('mapDrop').addEventListener('drop',e=>{
+    e.preventDefault();
+    importMap({file:transferImage(e.dataTransfer)});
+  });
+  $('mapInput').addEventListener('change',e=>{
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) importMap({file});
+  });
   document.addEventListener('paste',(event)=>{
-    if (currentStep!==2) return;
-    const file=Array.from(event.clipboardData?.files||[]).find(f=>f.type.startsWith('image/'));
-    if(file){event.preventDefault();setMapFromFile(file);}
+    if (currentStep !== 2 || event.defaultPrevented) return;
+    const editable = event.target.isContentEditable || event.target.matches?.('input, textarea');
+    const transfer = event.clipboardData;
+    if (editable && transfer?.types?.includes('text/plain')) return;
+    const file = transferImage(transfer);
+    if (!file) {
+      if (!editable) $('mapMessage').textContent = noClipboardImage;
+      return;
+    }
+    event.preventDefault();
+    importMap({file});
   });
   $('photoInput').addEventListener('change',async()=>{await addPhotos(Array.from($('photoInput').files||[]));$('photoInput').value='';});
   $('causeEvidenceInput').addEventListener('change',async()=>{await addCauseEvidence(Array.from($('causeEvidenceInput').files||[]));$('causeEvidenceInput').value='';});

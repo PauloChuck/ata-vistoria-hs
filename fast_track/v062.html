@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>Fast Track de Contingência V0.6.3.9 | HS</title>
-  <link rel="stylesheet" href="v06/direct.css?v=0632">
+  <link rel="stylesheet" href="v06/direct.css?v=0639.16">
   <link rel="stylesheet" href="v06/direct-layout-0634.css?v=0634">
   <style>
     #billingModelPanel,#billingMessage,#billingFee{overflow-wrap:anywhere;min-width:0}#billingModelPanel{margin:14px 0}
@@ -35,7 +35,7 @@
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639.15 — Modalidade de vistoria e síntese de apuração.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.16 — Colagem de capturas de tela na imagem de localização.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
@@ -74,9 +74,17 @@
     <section class="screen" data-step="2">
       <div class="card">
         <span class="step-kicker">Etapa 2 de 7</span><h2>Local, ocorrência e cobertura</h2>
-        <h3>Imagem de localização <span class="required-star">*</span></h3>
-        <p class="helper">Selecione, arraste ou cole uma captura do Google Maps. A imagem não integra a contagem das fotografias de danos.</p>
-        <div class="drop-zone" id="mapDrop" tabindex="0"><strong>Selecionar ou soltar imagem</strong><span>Clique aqui, arraste um arquivo ou use Ctrl+V nesta etapa.</span><input id="mapInput" type="file" accept="image/*" hidden></div>
+        <h3 id="mapTitle">Imagem de localização <span class="required-star">*</span></h3>
+        <div class="drop-zone" id="mapDrop" role="group" aria-labelledby="mapTitle">
+          <div class="inline-actions">
+            <button type="button" class="btn ghost" id="mapSelect">Selecionar imagem</button>
+            <button type="button" class="btn primary" id="mapPaste" aria-describedby="mapHelp">Colar print da tela</button>
+          </div>
+          <input id="mapInput" type="file" accept="image/*" hidden>
+          <span id="mapHelp">Capture a imagem utilizando Windows + Shift + S e clique em ‘Colar print da tela’ ou pressione Ctrl + V.</span>
+          <span>Você também pode arrastar e soltar uma imagem aqui. Ela não entra na contagem das fotografias de danos.</span>
+          <div id="mapMessage" role="status" aria-live="polite" aria-atomic="true"></div>
+        </div>
         <div id="mapEditor" class="media-editor hidden">
           <div class="media-preview map-preview"><img id="mapPreview" alt="Localização do risco"></div>
           <div class="grid3"><div><label class="field" for="mapFit">Enquadramento</label><select id="mapFit" data-field><option value="contain">Conter sem corte</option><option value="cover">Preencher área</option></select></div><div><label class="field" for="mapPosX">Posição horizontal</label><input id="mapPosX" type="range" min="0" max="100" data-field></div><div><label class="field" for="mapPosY">Posição vertical</label><input id="mapPosY" type="range" min="0" max="100" data-field></div></div>
@@ -236,6 +244,6 @@
 <script src="v06/indemnity-image-0639.js?v=0639.14"></script>
 <script src="v06/term-pdf-0639.js?v=0639.14"></script>
 <script src="v06/electrical-report-0639.js?v=0639.15"></script>
-<script src="v06/direct-app-0639.js?v=0639.15"></script>
+<script src="v06/direct-app-0639.js?v=0639.16"></script>
 </body>
 </html>

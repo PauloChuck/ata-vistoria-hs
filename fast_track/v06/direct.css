@@ -60,6 +60,13 @@ textarea{resize:vertical;line-height:1.45}
 .drop-zone{border:2px dashed #9fcddd;border-radius:16px;background:#f5fbfd;padding:26px;text-align:center;display:flex;flex-direction:column;gap:7px;color:#326378}
 .drop-zone:hover,.drop-zone:focus{border-color:var(--primary);outline:none;background:#edf9fd}
 .drop-zone span{font-size:13px;color:var(--muted)}
+#mapDrop{padding:20px 16px;line-height:1.45}
+#mapDrop .inline-actions{justify-content:center;margin-bottom:5px}
+#mapDrop:focus-within{border-color:var(--primary)}
+#mapDrop #mapHelp{color:#326378;font-size:14px}
+#mapMessage:empty{display:none}
+#mapMessage{font-size:14px;font-weight:700;color:var(--danger)}
+@media(max-width:480px){#mapDrop .btn{width:100%}}
 .media-editor{margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:14px;background:#fbfcfd}
 .media-preview{background:#e9eef1;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center}
 .map-preview{height:330px}
