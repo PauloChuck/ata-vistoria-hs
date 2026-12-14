@@ -182,6 +182,13 @@
       // Separate adjacent tables so Word does not repeat the damage header above totals.
       children.push(new Paragraph({spacing:{before:0,after:0,line:1},keepNext:true}));
       children.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:summaryRows}));
+      const assessment=String(state.fields.assessmentSummary ?? '').replace(/\r\n?/g,'\n').trim();
+      if (assessment) {
+        children.push(subheading('SÍNTESE DE APURAÇÃO'));
+        for (const line of assessment.split('\n')) {
+          children.push(para(line,{alignment:AlignmentType.JUSTIFIED,line:360,after:120}));
+        }
+      }
       return children;
     }
 

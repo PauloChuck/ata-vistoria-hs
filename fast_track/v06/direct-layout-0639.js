@@ -237,9 +237,46 @@
         firstParagraph = false;
       }
     };
+    // Keep the heading with the first lines. Preserve the regulator's paragraph breaks,
+    // including blank lines, while allowing a long paragraph to use the remaining page.
+    function addAssessmentSummary(value) {
+      const text=String(value ?? '').replace(/\r\n?/g,'\n').trim();
+      if (!text) return;
+      let heading='<div class="doc-subsection assessment-heading">SÍNTESE DE APURAÇÃO</div>';
+      const paragraph=line=>'<p class="doc-text assessment-paragraph">'+(line ? esc(line) : '&nbsp;')+'</p>';
+      for (let line of text.split('\n')) {
+        if (!line.trim()) { if (!isEmpty() && fits(paragraph(''))) push(paragraph('')); continue; }
+        while (line) {
+          if (fits(heading+paragraph(line))) {
+            push(heading+paragraph(line));
+            heading='';
+            break;
+          }
+          // Binary search for the longest fitting prefix, then prefer a full word.
+          const chars=Array.from(line);
+          let low=1,high=chars.length-1,best=0;
+          while (low<=high) {
+            const mid=Math.floor((low+high)/2);
+            if (fits(heading+paragraph(chars.slice(0,mid).join('')))) { best=mid;low=mid+1; }
+            else high=mid-1;
+          }
+          if ((!best || (heading && best<Math.min(chars.length,90))) && !isEmpty()) {
+            newPage();
+            continue;
+          }
+          const fit=chars.slice(0,Math.max(1,best)).join('');
+          const boundary=fit.search(/\s+\S*$/);
+          const chunk=boundary>0 ? fit.slice(0,boundary) : fit;
+          push(heading+paragraph(chunk));
+          heading='';
+          line=line.slice(chunk.length).trimStart();
+          newPage();
+        }
+      }
+    }
     const finish = () => pages.filter(page => page.join('').trim()).map(page => page.join(''));
     const destroy = () => host.remove();
-    return {add,push,newPage,fits,isEmpty,addRecordList,addList,addTextSection,finish,destroy};
+    return {add,push,newPage,fits,isEmpty,addRecordList,addList,addTextSection,addAssessmentSummary,finish,destroy};
   }
 
   function photoRowContent(row) {
@@ -414,6 +451,7 @@
         paginator.push('<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO — CONTINUAÇÃO</div>');
       }
       paginator.add(totals);
+      paginator.addAssessmentSummary(f.assessmentSummary);
 
       const other = esc(window.FastTrackReportRefinements.otherInsuranceText(f));
       paginator.add(`<div class="doc-section">7. DECLARAÇÃO DE OUTROS SEGUROS</div><p class="doc-text">${other}</p>`);

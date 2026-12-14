@@ -24,3 +24,10 @@
 .report-page .indemnity-clean-quantity{white-space:nowrap}
 .report-page .indemnity-clean-money{font-size:9.5pt}
 .report-page .document-list li{break-inside:avoid;page-break-inside:avoid}
+
+.inspection-fields>div{min-width:0}
+.assessment-editor{margin-top:20px}
+#assessmentSummary{line-height:1.5;min-height:calc(9em + 26px);resize:vertical;overflow-y:hidden}
+.report-page .assessment-heading{color:#000;font-weight:700;break-after:avoid}
+.report-page .assessment-heading:first-child{margin-top:0}
+.report-page .assessment-paragraph{overflow-wrap:anywhere;white-space:pre-wrap;text-align:justify}

@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const window={};const context=vm.createContext({window,Date,console});
-for(const file of ['direct-report.js','report-refinements-0639.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../fast_track/v06',file),'utf8'),context);
+for(const file of ['direct-report.js','inspection-0639.js','report-refinements-0639.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../fast_track/v06',file),'utf8'),context);
 const R=window.FastTrackReportRefinements;
 test('inspection date changes only the identified inspection, preserving other dates and custom text',()=>{
  for(const old of ['10 de novembro de 2026','10/11/2026','10-11-2026','2026-11-10']){

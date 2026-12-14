@@ -9,22 +9,34 @@
   ]);
   const normalizeOpinion = value => !String(value ?? '').trim() || oldOpinions.has(value) ? opinion : value;
 
+  const inspection = window.FastTrackInspection;
+  report.inspectionText = (date,mode) => inspection.template(report.longDate(date),mode);
+
   // Match the realization of the inspection, never another occurrence of the same date.
   const dateToken = '(?:\\d{1,2}\\s+de\\s+[A-Za-zÀ-ÿ]+\\s+de\\s+\\d{4}|\\d{1,2}[/-]\\d{1,2}[/-]\\d{4}|\\d{4}-\\d{2}-\\d{2}|\\[data da vistoria\\])';
-  const inspectionDatePattern = new RegExp('(\\bvistoria(?:\\s+presencial)?(?:\\s+(?:(?:foi\\s+)?(?:realizada|efetuada|concluída)|ocorreu))?(?:\\s+(?:no dia|em|de|do dia)\\s+|:\\s*))(' + dateToken + ')', 'gi');
+  const inspectionDatePattern = new RegExp('(\\bvistoria(?:\\s+(?:presencial|remota))?(?:\\s+(?:(?:foi\\s+)?(?:realizada|efetuada|concluída)|ocorreu))?(?:\\s+(?:no dia|em|de|do dia)\\s+|:\\s*))(' + dateToken + ')', 'gi');
   const precedingDatePattern = new RegExp('((?:\\bEm|\\bNo dia)\\s+)(' + dateToken + ')(,?\\s+(?:realizamos|efetuamos|foi realizada|foi efetuada)\\s+(?:a |uma )?vistoria\\b)', 'gi');
+  function hasInspectionDate(text) {
+    return [inspectionDatePattern,precedingDatePattern].some(pattern=>new RegExp(pattern.source,'i').test(text));
+  }
   function inspectionText(fields) {
-    if (fields.inspectionNarrativeMode === 'default' || !Object.prototype.hasOwnProperty.call(fields,'inspectionNarrative')) return report.inspectionText(fields.inspectionDate);
+    if (fields.inspectionNarrativeMode === 'default' || !Object.prototype.hasOwnProperty.call(fields,'inspectionNarrative')) return report.inspectionText(fields.inspectionDate,fields.inspectionMode);
     const replacement = report.longDate(fields.inspectionDate) || '[data da vistoria]';
-    const format = date => /^\d{1,2}[/-]/.test(date) && report.isValidIsoDate(fields.inspectionDate)
+    const format = date => fields.inspectionMode ? replacement : /^\d{1,2}[/-]/.test(date) && report.isValidIsoDate(fields.inspectionDate)
       ? report.formatDate(fields.inspectionDate).replaceAll('/',date.includes('-') ? '-' : '/')
       : /^\d{4}-/.test(date) && report.isValidIsoDate(fields.inspectionDate) ? fields.inspectionDate : replacement;
+    let matched=false;
     return String(fields.inspectionNarrative ?? '').replace(inspectionDatePattern,(match,prefix,date,offset,source) => {
       // An appointment/notice is not the inspection itself.
       const sentence = source.slice(0,offset).split(/[.!?\n]/).pop();
-      if (/(?:agend|program|previs|aviso)/i.test(sentence)) return match;
+      if (matched || /(?:agend|program|previs|aviso|vistoria anterior|outra vistoria)/i.test(sentence)) return match;
+      matched=true;
       return prefix + format(date);
-    }).replace(precedingDatePattern,(match,prefix,date,suffix)=>prefix+format(date)+suffix);
+    }).replace(precedingDatePattern,(match,prefix,date,suffix,offset,source)=>{
+      if (matched || /(?:agend|program|previs|aviso)/i.test(source.slice(0,offset).split(/[.!?\n]/).pop())) return match;
+      matched=true;
+      return prefix+format(date)+suffix;
+    });
   }
   function syncInspection(fields) {
     const updated = inspectionText(fields);
@@ -33,7 +45,11 @@
       fields.inspectionNarrativeDate = fields.inspectionDate || '';
     }
   }
-  report.effectiveInspectionText = state => inspectionText(state?.fields || {});
+  report.effectiveInspectionText = state => {
+    const f = state?.fields || {};
+    // The editor synchronizes on explicit changes. Never rewrite a manual account on export.
+    return f.inspectionMode && f.inspectionNarrativeMode === 'custom' ? String(f.inspectionNarrative ?? '') : inspectionText(f);
+  };
   const NO_OTHER_INSURANCE='O cooperado declara não possuir outros seguros contratados para os bens sinistrados.';
   function syncOtherInsurance(fields) {
     fields.otherInsuranceStatementMode ||= fields.otherInsuranceStatement?'custom':'default';
@@ -74,5 +90,5 @@
     }
     return rows;
   }
-  window.FastTrackReportRefinements = {opinion,normalizeOpinion,inspectionText,syncInspection,photoRows,NO_OTHER_INSURANCE,syncOtherInsurance,otherInsuranceText};
+  window.FastTrackReportRefinements = {opinion,normalizeOpinion,inspectionText,hasInspectionDate,syncInspection,photoRows,NO_OTHER_INSURANCE,syncOtherInsurance,otherInsuranceText};
 })();

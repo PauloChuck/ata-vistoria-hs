@@ -2,6 +2,7 @@
 (function(root) {
   'use strict';
   const TYPE = 'electrical';
+  const inspection = root.FastTrackInspection || require('./inspection-0639.js');
   const TEXT_KEYS = ['occurrenceNarrative','occurrenceNarrativeMode','occurrenceNarrativeDate','inspectionNarrative','inspectionNarrativeMode','inspectionNarrativeDate','documentaryNarrative','regulatorOpinion','regulatorOpinionMode'];
   const OPINION = 'Mediante exposto e com base nas informações acima citadas, análise dos danos em vistoria e informações contidas em laudo técnico apresentado, indicamos o deferimento do processo, enquadrando-o na cobertura de DANOS ELÉTRICOS contratada na apólice vigente.';
   const DOCUMENTS = ['Apólice de Seguros','Ata de Vistoria assinada','Laudos / Orçamentos / Notas Fiscais','Formulário PF Sompo','Comprovante de endereço','Documento do Segurado','Dados Bancários','Termo de Aviso à Concessionária e Protocolo de Reclamação'];
@@ -21,7 +22,7 @@
   const date = iso => validDate(iso) ? iso.split('-').reverse().join('/') : '';
   const longDate = iso => root.FastTrackV06Report?.longDate?.(iso) || date(iso);
   function defaults() {
-    return {inspectionMode:'presencial',propertyDescription:'',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documentsList:DOCUMENTS.join('\n'),documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
+    return {inspectionMode:'remota',propertyDescription:'',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documentsList:DOCUMENTS.join('\n'),documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
   }
   function ensure(state) {
     state.reportType=isElectrical(state)?TYPE:'contingency';
@@ -38,7 +39,7 @@
       const name=clean(fields.claimantName),when=validDate(fields.lossDate)?longDate(fields.lossDate):'';
       return `Conforme relato prestado pelo cooperado${name?' '+name:''}${when?', no dia '+when:''}, ${OCCURRENCES[electrical?.occurrenceChoice] || ''}`;
     }
-    return `Em vistoria ${electrical?.inspectionMode==='remota'?'remota':'presencial'} realizada no dia ${longDate(fields.inspectionDate) || '[data da vistoria]'}, foram levantadas as informações e os danos descritos a seguir.`;
+    return inspection.template(longDate(fields.inspectionDate),fields.inspectionMode || electrical?.inspectionMode,true);
   }
   function syncAutomatic(state) {
     if(!isElectrical(state))return;
@@ -68,7 +69,7 @@
     for(const kind of ['occurrence','inspection']) {
       if(state.fields[kind+'NarrativeMode']==='default') {
         const key=kind==='occurrence'?'lossDate':'inspectionDate';
-        state.fields[kind+'Narrative']=next===TYPE?defaultText(kind,state.fields,state.electrical):root.FastTrackV06Report[kind+'Text'](state.fields[key]);
+        state.fields[kind+'Narrative']=next===TYPE?defaultText(kind,state.fields,state.electrical):root.FastTrackV06Report[kind+'Text'](state.fields[key],kind==='inspection'?state.fields.inspectionMode:undefined);
         state.fields[kind+'NarrativeDate']=state.fields[key] || '';
       }
     }

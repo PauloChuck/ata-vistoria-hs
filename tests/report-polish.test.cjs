@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const E=require('../fast_track/v06/electrical-0639.js'),B=require('../fast_track/v06/billing-0639.js');
 const ctx=vm.createContext({window:{},Date,console});
-for(const f of ['direct-report.js','report-refinements-0639.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../fast_track/v06',f),'utf8'),ctx);
+for(const f of ['direct-report.js','inspection-0639.js','report-refinements-0639.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../fast_track/v06',f),'utf8'),ctx);
 const R=ctx.window.FastTrackReportRefinements;
 global.FastTrackV06Report=ctx.window.FastTrackV06Report;
 const clone=x=>JSON.parse(JSON.stringify(x));

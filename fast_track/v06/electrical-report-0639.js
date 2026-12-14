@@ -66,6 +66,7 @@
           const calc=R.calculate(state);
           for(const note of calc.pending || [])p.addTextSection('','Pendência da apuração: '+note);
           p.add(L.financialSummary(calc));
+          p.addAssessmentSummary(state.fields.assessmentSummary);
         }
         else if(b.kind==='list'){if(b.items.length)p.addList({prefix:h(b.title),continuationPrefix:h(b.title),rows:b.items.map(x=>'<li>'+esc(x)+'</li>')});else p.addTextSection(h(b.title),'Nenhum documento relacionado.');}
         else if(b.kind==='equipment') {

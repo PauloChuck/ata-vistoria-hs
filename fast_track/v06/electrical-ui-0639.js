@@ -14,8 +14,6 @@
     first.insertAdjacentHTML('afterend','<label class="field" for="reportType">Tipo de relatório</label><select id="reportType"><option value="contingency">Contingência</option><option value="electrical">Danos Elétricos</option></select>');
     el('occurrenceNarrativeEditor').insertAdjacentHTML('beforebegin',`<div data-electrical-only>${field('propertyDescription','Descrição da propriedade / local',{area:true})}</div>`);
     el('occurrenceNarrative').insertAdjacentHTML('beforebegin','<div data-electrical-only class="electrical-occurrence-cards" role="group" aria-label="Relato da ocorrência"><button type="button" data-occurrence-choice="lightning" aria-pressed="false">Descarga atmosférica</button><button type="button" data-occurrence-choice="voltage" aria-pressed="false">Oscilação na rede</button></div>');
-    const inspection=el('inspectionNarrative').closest('.narrative-editor');
-    inspection.insertAdjacentHTML('beforebegin',`<div data-electrical-only>${field('inspectionMode','Modalidade de vistoria',{options:[['presencial','Presencial'],['remota','Remota']]})}</div>`);
     const evidence=el('causeEvidenceList').closest('.opinion-evidence-panel');
     // The narrative remains in its existing editor. Contingency attachments keep their original interface.
     for(const node of [...evidence.children].filter(n=>n.tagName==='H4'||n.classList.contains('helper')||n.id==='causeEvidenceInput'||n.id==='causeEvidenceList'||n.tagName==='BUTTON'))node.setAttribute('data-contingency-only','');
@@ -182,7 +180,6 @@
         if(key==='recoveryOpinion')s.electrical.recoveryOpinionMode='custom';
         E.syncAutomatic(s);
         if(key!=='recoveryOpinion')el('de-recoveryOpinion').value=s.electrical.recoveryOpinion;
-        if(key==='inspectionMode' && s.fields.inspectionNarrativeMode==='default') {s.fields.inspectionNarrative=E.defaultText('inspection',s.fields,s.electrical);el('inspectionNarrative').value=s.fields.inspectionNarrative;}
         el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';el('electricalTermPreview').hidden=true;api.changed({reportChanged:!utility || recoveryBefore!==s.electrical.recoveryOpinion});
       }
       if(n.matches('[data-term-select],[data-term-item],#electricalTermManual')){
