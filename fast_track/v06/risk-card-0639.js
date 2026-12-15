@@ -23,10 +23,16 @@
     if (/suino/.test(normal(r.activity))) return 'QTDE LOTAÇÃO MAX POCILGA';
     return upper(r.capacityConcept) || 'CAPACIDADE / QUANTIDADE';
   }
-  // The three additional sources have different report columns. Keep this projection
+  // The additional sources have different report columns. Keep this projection
   // common to the on-screen register, the paginated preview and the Word exporter.
   function sourceColumns(r) {
     const lar=r.baseKey==='larSuinos',avivar=r.baseKey==='avivar';
+    if (r.baseKey==='jagua') {
+      const coords=[r.latitude,r.longitude].map(coordinate).join(' / ');
+      return [['NOME',upper(r.name),21],['MUNICÍPIO',clean(r.municipality) || absent,14],
+        ['LATITUDE / LONGITUDE',coords,21],['CAPACIDADE (AVES)',numeric(r.capacity),12],
+        ['VR BENFEITORIAS',numeric(r.vrBuildings,true),16],['VR ANIMAIS',numeric(r.vrAnimals,true),16]];
+    }
     if (!lar && !avivar && r.baseKey!=='somave') return null;
     const columns=[];
     const add=(label,value,width)=>{ if (clean(value) && value!==absent) columns.push([label,value,width]); };
@@ -112,7 +118,7 @@
         const key=JSON.stringify([kind,label,columns]);
         let block=card.blocks.find(b=>b.key===key);
         if (!block) {
-          block={key,kind,title:label,columns,widths:fields.map(f=>f[2]),compact:r.baseKey==='avivar',rows:[]};
+          block={key,kind,title:label,columns,widths:fields.map(f=>f[2]),compact:['avivar','jagua'].includes(r.baseKey),rows:[]};
           card.blocks.push(block);
         }
         block.rows.push({values:fields.map(f=>f[1])});

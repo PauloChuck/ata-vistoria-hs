@@ -48,3 +48,39 @@ test('limite percentual conserva teto e rejeita percentual inválido sem alterar
  assert.equal(p.reportLimit({limite_percentual_lmi_cobertura:0,lmi_brl:0}).replace(/\s/g,''),'Até0%doLMIdecadacoberturaTeto:R$0,00');
  assert.equal(p.reportLimit({limite_percentual_lmi_cobertura:2}),'Até 2% do LMI de cada cobertura');
 });
+
+test('changing insured or policy drops only a broker supplied by the outgoing contract',()=>{
+  const {FastTrackPolicies:p}=setup(),d=fixture.contract(),s=fixture.state();
+  d.operacao.corretora_relatorio='Intermediária X / Intermediária Y';
+  const previous=p.saveVersion(p.emptyRegistry(),d);
+  const other=p.saveVersion(previous.registry,legacy.contract());
+  p.apply(s,previous.version);p.apply(s,other.version);
+  assert.equal(s.fields.broker,'');
+  p.apply(s,previous.version);p.selectInsured(s,other.registry,p.insuredKey(other.version.data));
+  assert.equal(s.fields.broker,'');
+  p.apply(s,previous.version);s.fields.broker='Texto independente';p.apply(s,other.version);
+  assert.equal(s.fields.broker,'Texto independente');
+});
+test('short names for reports, unit and annual aggregate do not replace the documentary terms',()=>{
+  const {FastTrackPolicies:p}=setup(),d=legacy.contract(),s=fixture.state();
+  const wind=d.coberturas[0],asset=d.sublimites[0];
+  wind.nome_sugerido_seletor='Vento modalidade de teste';wind.nome_relatorio='Vento';
+  Object.assign(asset,{periodicidade_agregado:'anual',unidade_limite:'local de risco',limites:{por_unidade_brl:500,agregado_brl:2500}});
+  delete asset.limite_evento_ou_teto_unidade_brl;delete asset.agregado_brl;
+  p.apply(s,p.saveVersion(p.emptyRegistry(),d).version);
+  p.chooseCoverages(s,[wind.id,wind.id]);p.chooseSublimits(s,[asset.id,asset.id]);
+  const rows=p.reportRows(s);
+  assert.equal(rows.length,2);assert.equal(rows[0][0],'Vento');
+  assert.equal(s.fields.coverageName,'Vento; '+asset.nome_contratual);
+  assert.equal(rows[1][1].replace(/\u00a0/g,' '),'Por local de risco: R$ 500,00\nAgregado anual: R$ 2.500,00');
+  assert.equal(s.contract.data.coberturas[0].nome_contratual,wind.nome_contratual);
+  assert.equal(p.displayName(wind),wind.nome_sugerido_seletor);
+  const totals=[[2000,3000,0],[10000,3000,7000],[12430,3000,9430],[20000,3000,17000],
+    [32480,4872,27608],[50000,7500,42500],[100000,15000,85000],[30000,4500,25500]];
+  for(const [total,franchise,net] of totals){
+    const amounts=total===30000?[15000,5000,10000]:[total];
+    s.damages=amounts.map((v,i)=>legacy.damage(v,{id:'sample-'+i,quantity:8,claimedTotal:v+100}));
+    const r=p.calculate(s);
+    assert.deepEqual([r.totalClaimed,r.totalAssessed,r.deductible,r.net],[total+100*amounts.length,total,franchise,net]);
+  }
+});

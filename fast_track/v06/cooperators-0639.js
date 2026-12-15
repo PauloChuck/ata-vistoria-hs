@@ -1154,7 +1154,7 @@
     const municipality = primitiveText(confirmed?.municipality);
     const state = primitiveText(confirmed?.state);
     const municipalityState = [municipality,state].filter(Boolean).join(' - ');
-    return [confirmed?.companyGroup==='Avivar' && local===municipality ? '' : local,municipalityState].filter(Boolean).join(', ');
+    return [['Avivar','Jaguafrangos'].includes(confirmed?.companyGroup) && local===municipality ? '' : local,municipalityState].filter(Boolean).join(', ');
   }
 
   function sourceDescriptor(record) {
@@ -1194,9 +1194,11 @@
   }
 
   function samePropertyCandidate(a,b) {
-    if (!SOURCE_FIELDS[a.baseKey] && !SOURCE_FIELDS[b.baseKey]) return true;
+    const jagua=a.baseKey==='jagua' || b.baseKey==='jagua';
+    if (!jagua && !SOURCE_FIELDS[a.baseKey] && !SOURCE_FIELDS[b.baseKey]) return true;
     if (a.baseKey!==b.baseKey || a.cooperatorKey!==b.cooperatorKey || a.activity!==b.activity) return false;
     const differs=(x,y)=>hasPrimitiveValue(x) && hasPrimitiveValue(y) && normalizeText(x)!==normalizeText(y);
+    if (jagua && differs(a.localIdentification,b.localIdentification)) return false;
     if (differs(a.personId,b.personId) || differs(a.name,b.name) || differs(a.municipality,b.municipality) || differs(a.state,b.state)) return false;
     return !['nucleo','fazenda','endereco','granja'].some(k=>differs(a.raw?.[k],b.raw?.[k]));
   }
@@ -1282,8 +1284,10 @@
   function localSelection(record) {
     const selection=selectionFromRecord(record);
     // Other records remain available in the search/related snapshot, outside this property's composition.
-    const propertyName=record.localIdentification || (SOURCE_FIELDS[record.baseKey] && record.municipality) || '';
+    const propertyName=record.localIdentification || ((SOURCE_FIELDS[record.baseKey] || record.baseKey==='jagua') && record.municipality) || '';
     selection.composition=window.FastTrackProperty.create([relatedSnapshot(record)],propertyName);
+    // The selected source can provide two values without proving a physical unit exists.
+    if (record.baseKey==='jagua') selection.composition.selectedRecordId=record.id;
     identifySelectedUnit(selection.composition,record);
     return window.FastTrackProperty.sync(selection);
   }

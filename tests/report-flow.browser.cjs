@@ -18,6 +18,12 @@ const result={checks:[],exports:[],errors:[],success:false};
  const restore=async s=>{await page.locator('#backupInput').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(s))});await page.waitForFunction(()=>!document.querySelector('#backupInput').value);await step(7);await page.waitForFunction(()=>[...document.querySelectorAll('#reportPreview img')].every(i=>i.complete&&i.naturalWidth));};
  async function verify(tag,s){
   await restore(s);
+  // Legacy empty narratives receive a default on restore. Clear it through the editor
+  // to exercise pagination of an empty narrative, then check the default on reopen.
+  const restoredNarrative=await page.locator('#documentaryNarrative').inputValue();
+  if(s.fields.documentaryNarrative===''){
+   await step(4);await page.locator('#documentaryNarrative').fill('');await step(7);
+  }
   const text=await page.locator('#reportPreview').innerText();
   assert(!text.includes('LAVANTAMENTOS')&&!text.includes('IMAGENS E ARQUIVOS')&&!text.includes('REGISTRO FOTOGRÁFICO — CONTINUAÇÃO'));
   assert(text.includes('4.2 LEVANTAMENTOS DOCUMENTAIS'));
@@ -42,7 +48,14 @@ const result={checks:[],exports:[],errors:[],success:false};
   await page.evaluate(()=>window.print=()=>{});await action('export-pdf');await page.pdf({path:path.join(out,tag+'.pdf'),format:'A4',printBackground:true,preferCSSPageSize:true});
   for(const [i,p]of(await page.locator('#reportPreview .report-page').all()).entries())await p.screenshot({path:path.join(out,`${tag}-page-${i+1}.png`)});
   const reopened=await backup();await action('save-draft');await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);
-  const saved=await backup();for(const key of ['fields','cooperatorSelection','photos','map','damages','causeEvidence','contract','signatures','signatureDetails'])assert.deepEqual(saved[key],reopened[key],key);
+  const saved=await backup();
+  if(s.fields.documentaryNarrative===''){
+   assert.equal(reopened.fields.documentaryNarrative,'');assert(restoredNarrative.trim());
+   assert.equal(saved.fields.documentaryNarrative,restoredNarrative);
+  }
+  const expectedFields=s.fields.documentaryNarrative==='' ? {...reopened.fields,documentaryNarrative:restoredNarrative} : reopened.fields;
+  assert.deepEqual(saved.fields,expectedFields);
+  for(const key of ['cooperatorSelection','photos','map','damages','causeEvidence','contract','signatures','signatureDetails'])assert.deepEqual(saved[key],reopened[key],key);
   result.exports.push({tag,photoGroups:pages.filter(p=>p.photos.length).map(p=>p.photos.length),pages:pages.length,rows:expectedRows});
   return pages;
  }
@@ -68,7 +81,8 @@ const result={checks:[],exports:[],errors:[],success:false};
   const history=structuredClone(s);history.photos=[];await verify('historico-48',history);
   result.checks.push('Map/caption precede the complete risk card; all four presence/absence combinations and 48 selected records preserve order and data');
   for(const count of [1,4,6,7,12,13]){
-   const sample=structuredClone(s);sample.cooperatorSelection.composition.records=sample.cooperatorSelection.composition.records.slice(0,8);sample.photos=sample.photos.slice(0,count);
+   // Leave room for a pair on the first technical page with the current 1.5 line spacing.
+   const sample=structuredClone(s);sample.map={};sample.cooperatorSelection=null;sample.photos=sample.photos.slice(0,count);
    const pages=await verify('curtas-'+count,sample),first=pages.find(p=>p.photos.length);
    assert(first.text.includes('RELAÇÃO DE DANOS:'),'photo section must use available space after damage list');
    const photoPages=pages.filter(p=>p.photos.length);if(count>=12)assert.equal(photoPages[1].photos.length,6,'full middle page should hold six short-caption photos');

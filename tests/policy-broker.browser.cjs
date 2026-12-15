@@ -33,7 +33,8 @@ const results={checks:[],cases:[],errors:[],success:false},norm=s=>s.replace(/\s
   for(const key of ['insured','policyNumber','productName','broker'])assert(body.includes(norm(s.fields[key].toLocaleUpperCase('pt-BR'))),key);
   assert(body.includes('9.430,00')&&body.includes('3.000,00'));assert(body.includes('4.2 LEVANTAMENTOS DOCUMENTAIS'));assert(!body.includes('REGISTRO FOTOGRÁFICO — CONTINUAÇÃO'));
   assert(await page.locator('#reportPreview .report-content').evaluateAll(es=>es.every(e=>e.scrollHeight<=e.clientHeight+1&&e.scrollWidth<=e.clientWidth+1)));
-  assert(body.indexOf('Localização da propriedade sinistrada.')<body.indexOf('CONSULTA DE COOPERADOS'));
+  const card=page.locator('#reportPreview .risk-card').first();
+  assert(await card.evaluate(c=>!!(document.querySelector('#reportPreview .map-report').compareDocumentPosition(c)&Node.DOCUMENT_POSITION_FOLLOWING)));
   const w=page.waitForEvent('download');await action('export-word');await(await w).saveAs(path.join(out,tag+'.docx'));
   await page.evaluate(()=>window.print=()=>{});await action('export-pdf');await page.pdf({path:path.join(out,tag+'.pdf'),format:'A4',printBackground:true,preferCSSPageSize:true});
   for(const [i,p] of(await page.locator('#reportPreview .report-page').all()).entries())await p.screenshot({path:path.join(out,tag+'-page-'+(i+1)+'.png')});

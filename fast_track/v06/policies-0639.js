@@ -75,12 +75,15 @@
   const selected = s => { const c=current(s); return c ? c.data.coberturas.filter(x=>(c.coverageIds || []).includes(x.id)) : []; };
   const selectedSublimits = s => { const c=current(s); return c ? c.data.sublimites.filter(x=>(c.sublimitIds || []).includes(x.id)) : []; };
   const displayName = c => text(c.nome_sugerido_seletor) || text(c.nome_contratual);
+  const reportName = c => text(c.nome_relatorio) || displayName(c);
   function updateCoverageName(state) {
-    state.fields.coverageName=[...selected(state),...selectedSublimits(state)].map(displayName).join('; ');
+    state.fields.coverageName=[...selected(state),...selectedSublimits(state)].map(reportName).join('; ');
     state.contract.autoFields.coverageName=state.fields.coverageName;
   }
   function clearAutomatic(state) {
     const c=state.contract;
+    // Clear a broker supplied by the outgoing policy, preserving independent manual entries.
+    if (c?.autoFields?.broker && state.fields.broker===c.autoFields.broker) state.fields.broker='';
     for (const k of contractFields) state.fields[k]='';
     if (c) { state.contractHistory=state.contractHistory || []; state.contractHistory.push(copy(c)); }
     state.contract=null;
@@ -118,9 +121,9 @@
   function matchesLocal(data,selection) {
     const local=localIdentity(selection);
     if (!local.baseKey || !local.activity || !selection?.confirmed) return false;
-    const group={somave:'somave',avivar:'avivar',larsuinos:'lar'}[local.baseKey];
+    const group={somave:'somave',avivar:'avivar',larsuinos:'lar',jagua:'jaguafrangos'}[local.baseKey];
     if (group) {
-      const tokens=value=>matchText(value).split(/[^a-z0-9]+/);
+      const tokens=value=>matchText(value).replace(/\bjagua frangos\b/g,'jaguafrangos').split(/[^a-z0-9]+/);
       if (!tokens(local.group).includes(group) || !tokens(data.operacao.empresa_grupo_exibicao).includes(group)) return false;
     }
     const activity=v=>{
@@ -209,10 +212,12 @@
   function sourceText(refs) {
     return (refs || []).map(r=>[r.documento,(r.paginas_pdf || []).length ? `p. ${r.paginas_pdf.join(', ')}` : '',r.clausula_ou_secao].filter(Boolean).join(' · ')).join('; ');
   }
+  const aggregateLabel = (c,fallback) => matchText(c.periodicidade_agregado)==='anual' ? 'Agregado anual' : fallback;
+  const unitLabel = c => matchText(c.unidade_limite)==='local de risco' ? 'Por local de risco' : 'Por unidade/local';
   function limits(c) {
     const rows=[];
-    for (const [key,label] of [['lmi_brl','LMI nominal'],['sublimite_por_evento_brl','Sublimite por evento'],['limite_evento_ou_teto_unidade_brl','Por evento ou teto por unidade'],['agregado_brl','Agregado contratual']]) if (c[key]!=null) rows.push(`${label}: ${money(c[key])}`);
-    for (const [key,label] of [['por_evento_brl','Por evento'],['por_unidade_brl','Por unidade/local'],['agregado_brl','Agregado contratual']]) if (c.limites?.[key]!=null) rows.push(`${label}: ${money(c.limites[key])}`);
+    for (const [key,label] of [['lmi_brl','LMI nominal'],['sublimite_por_evento_brl','Sublimite por evento'],['limite_evento_ou_teto_unidade_brl','Por evento ou teto por unidade'],['agregado_brl',aggregateLabel(c,'Agregado contratual')]]) if (c[key]!=null) rows.push(`${label}: ${money(c[key])}`);
+    for (const [key,label] of [['por_evento_brl','Por evento'],['por_unidade_brl',unitLabel(c)],['agregado_brl',aggregateLabel(c,'Agregado contratual')]]) if (c.limites?.[key]!=null) rows.push(`${label}: ${money(c.limites[key])}`);
     return rows;
   }
   function deductibleText(f={}) {
@@ -234,9 +239,9 @@
     add('Por evento',c.sublimite_por_evento_brl);
     add('Por evento ou unidade/local',c.limite_evento_ou_teto_unidade_brl);
     add('Por evento',c.limites?.por_evento_brl);
-    add('Por unidade/local',c.limites?.por_unidade_brl);
-    add('Agregado',c.agregado_brl);
-    add('Agregado',c.limites?.agregado_brl);
+    add(unitLabel(c),c.limites?.por_unidade_brl);
+    add(aggregateLabel(c,'Agregado'),c.agregado_brl);
+    add(aggregateLabel(c,'Agregado'),c.limites?.agregado_brl);
     const values=unique(entries);
     if (values.length===1 && values[0].startsWith('LMI: ')) return values[0].slice(5);
     return values.join('\n') || 'Não informado';
@@ -259,7 +264,7 @@
   }
   function reportRows(state) {
     // Only explicit case-level choices; legacy damage metadata never selects a row.
-    const rows=[...selected(state),...selectedSublimits(state)].map(c=>window.FastTrackAuroraReport?.coverageRow(state,c) || [displayName(c),reportLimit(c),reportDeductible(c.franquia)]);
+    const rows=[...selected(state),...selectedSublimits(state)].map(c=>window.FastTrackAuroraReport?.coverageRow(state,c) || [reportName(c),reportLimit(c),reportDeductible(c.franquia)]);
     return window.FastTrackAuroraReport?.matches(state) ? rows.filter((row,i)=>rows.findIndex(r=>JSON.stringify(r)===JSON.stringify(row))===i) : rows;
   }
   const calculate = state => window.FastTrackSettlement.calculate(state);

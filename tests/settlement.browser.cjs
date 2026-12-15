@@ -27,7 +27,9 @@ const labels=['Total de Prejuízos Reclamados','Total de Prejuízos Apurados','F
   for(const label of labels)assert(summary.includes(label));
   for(const key of ['totalClaimed','totalAssessed','deductible','net'])assert(normalize(summary).includes(normalize(await page.evaluate(n=>FastTrackSettlement.money(n),c[key]))));
   const preview=await page.locator('#reportPreview').innerText();assert(!/Líquido após conferência|Conferência da apuração|Item\/local:|Grupo do bem a confirmar/.test(preview));
-  for(const g of card.groups)for(const field of g.fields||[])assert(normalize(preview).includes(normalize(field.value)));
+  const rows=card.cards.flatMap(c=>c.blocks.flatMap(b=>b.rows.map(r=>r.values.map(normalize))));
+  const displayed=await page.locator('#reportPreview .risk-register tbody tr').evaluateAll(rs=>rs.map(r=>[...r.cells].map(cell=>cell.textContent)));
+  assert.deepEqual(displayed.map(row=>row.map(normalize)),rows);
   assert(!/R\$/.test(await page.locator('#reportPreview .survey-damage-list').innerText()));
   const layout=await page.locator('#reportPreview .report-page').evaluateAll(ps=>ps.map(p=>{const c=p.querySelector('.report-content');return {height:c.clientHeight,scroll:c.scrollHeight,width:c.clientWidth,scrollWidth:c.scrollWidth};}));
   assert(layout.every(x=>x.scroll<=x.height+1&&x.scrollWidth<=x.width+1),'report overflow');
