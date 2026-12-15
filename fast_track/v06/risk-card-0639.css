@@ -31,3 +31,9 @@
 .cooperator-selection-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media print{.risk-card-frame,.risk-register th,.risk-register-title,.risk-card-origin{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 @media(max-width:620px){.cooperator-adjustments .grid2,.cooperator-adjustments .grid3{grid-template-columns:1fr}}
+
+.risk-register.risk-register-compact{font-size:8pt}
+.risk-register.risk-register-compact th{font-size:7.5pt}
+.risk-register.risk-register-compact td,.risk-register.risk-register-compact th{padding-inline:1mm}
+[data-selected-risk-card] .risk-register-compact{font-size:9pt}
+[data-selected-risk-card] .risk-register-compact th{font-size:8.5pt}

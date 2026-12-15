@@ -23,11 +23,38 @@
     if (/suino/.test(normal(r.activity))) return 'QTDE LOTAÇÃO MAX POCILGA';
     return upper(r.capacityConcept) || 'CAPACIDADE / QUANTIDADE';
   }
+  // The three additional sources have different report columns. Keep this projection
+  // common to the on-screen register, the paginated preview and the Word exporter.
+  function sourceColumns(r) {
+    const lar=r.baseKey==='larSuinos',avivar=r.baseKey==='avivar';
+    if (!lar && !avivar && r.baseKey!=='somave') return null;
+    const columns=[];
+    const add=(label,value,width)=>{ if (clean(value) && value!==absent) columns.push([label,value,width]); };
+    const installation=clean(r.installationCode).replace(/(Granja|Barracão|Galpão|Núcleo) (?=\S)/g,'$1\u00a0');
+    if (lar) add('GRANJA / BARRACÃO',installation,20);
+    add('NOME',[upper(r.name),lar?'':installation].filter(Boolean).join(' · '),22);
+    add('MUNICÍPIO',[r.municipality,r.state].filter(Boolean).join(' / '),15);
+    if (lar) {
+      add('ANO DE CONSTRUÇÃO',r.raw?.anoConstrucao,15);
+      add('VR DA ESTRUTURA',numeric(r.vrBuildings,true),25);
+    } else {
+      if (avivar) {
+        const coords=[['LATITUDE',r.latitude],['LONGITUDE',r.longitude]].filter(([,v])=>clean(v));
+        add(coords.map(c=>c[0]).join(' / '),coords.map(c=>coordinate(c[1])).join(' / '),22);
+      }
+      const area=Number(r.area);
+      add('ÁREA (m²)',numeric(clean(r.area) && Math.abs(area*100-Math.round(area*100))<1e-7 ? Math.round(area*100)/100 : r.area),9);
+      add('CAPACIDADE (AVES)',numeric(r.capacity),12);
+      add('VR BENFEITORIAS',numeric(r.vrBuildings,true),16);
+      add('VR ANIMAIS',numeric(r.vrAnimals,true),15);
+    }
+    return columns;
+  }
   function columnWidths(block) {
     const ctx=typeof document.createElement==='function' ? document.createElement('canvas').getContext('2d') : null;
     if (!ctx) return;
     const width=(value,bold)=>{
-      ctx.font=bold?'bold 8.5pt Arial':'9pt Arial';
+      ctx.font=block.compact ? (bold?'bold 7.5pt Arial':'8pt Arial') : (bold?'bold 8.5pt Arial':'9pt Arial');
       return Math.max(...clean(value).split(/[ \t\r\n]+/).map(word=>ctx.measureText(word).width));
     };
     // Reserve the real, unbroken word/number width before distributing spare space.
@@ -50,7 +77,7 @@
       const row={...r};
       // Identification edits are still available. Aggregate compatibility VRs must never
       // overwrite the original, per-record building value shown in this register.
-      if (r.id===s.sourceRecordId) for (const key of ['name','municipality','state','latitude','longitude','capacity','capacityUnit','capacityConcept','activity']) {
+      if (r.id===s.sourceRecordId) for (const key of ['name','municipality','state','latitude','longitude','area','capacity','capacityUnit','capacityConcept','activity']) {
         row[key]=s.confirmed[key];
       }
       row.name=s.confirmed.name || r.name;
@@ -78,6 +105,20 @@
       const renewal=/renovacao/.test(normal(category));
       const kind=endosso?'endosso':renewal?'renewal':'initial';
       const title=endosso ? (/^endosso\b/i.test(reference)?reference:['Endosso',reference].filter(Boolean).join(' ')) : '';
+      const fields=sourceColumns(r);
+      if (fields) {
+        const label=[title,endosso && r.situation].filter(Boolean).join(' · ');
+        const columns=fields.map(f=>f[0]);
+        const key=JSON.stringify([kind,label,columns]);
+        let block=card.blocks.find(b=>b.key===key);
+        if (!block) {
+          block={key,kind,title:label,columns,widths:fields.map(f=>f[2]),compact:r.baseKey==='avivar',rows:[]};
+          card.blocks.push(block);
+        }
+        block.rows.push({values:fields.map(f=>f[1])});
+        if (category && !card.origins.includes(category)) card.origins.push(category);
+        continue;
+      }
       const capacity=capacityLabel(r);
       const blockKey=JSON.stringify([kind,category,reference,capacity]);
       let block=card.blocks.find(b=>b.key===blockKey);
@@ -101,7 +142,7 @@
     return `<header class="risk-card-header"><div><h4 class="risk-card-name">${esc(card.name)}</h4><p class="risk-card-counts">${esc(card.counts)}</p></div>${card.origin?`<span class="risk-card-origin">${esc(card.origin)}</span>`:''}</header>`;
   }
   function blockHtml(block,rows=block.rows) {
-    return `<section class="risk-register-block">${block.title?`<h4 class="risk-register-title">${esc(block.title)}</h4>`:''}<table class="risk-register"><colgroup>${block.widths.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${block.columns.map((c,i)=>`<th scope="col" class="${c==='NOME'||i===0?'left':''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.values.map((v,i)=>`<td class="${block.columns[i]==='NOME'||i===0?'left':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+    return `<section class="risk-register-block">${block.title?`<h4 class="risk-register-title">${esc(block.title)}</h4>`:''}<table class="risk-register${block.compact?' risk-register-compact':''}"><colgroup>${block.widths.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr>${block.columns.map((c,i)=>`<th scope="col" class="${c==='NOME'||i===0?'left':''}">${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.values.map((v,i)=>`<td class="${block.columns[i]==='NOME'||i===0?'left':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
   }
   const entries = card => card.blocks.flatMap(block=>block.rows.map(row=>({block,row})));
   function chunkHtml(card,items=entries(card)) {

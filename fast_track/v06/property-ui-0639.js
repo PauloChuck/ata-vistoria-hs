@@ -5,7 +5,7 @@
   const input=(label,key,value='',type='text')=>`<label>${esc(label)}<input type="${type}" data-property-field="${key}" value="${esc(value)}"></label>`;
   const option=(value,label,current)=>`<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`;
   const location=r=>[r.localIdentification,r.municipality,r.state,[r.latitude,r.longitude].filter(Boolean).join(' / ')].filter(Boolean).join(' · ') || 'Não informado';
-  const ref=r=>[r.category,r.reference,r.activity].filter(Boolean).join(' · ') || 'Registro sem referência';
+  const ref=r=>[r.category,r.reference,r.activity,...(['somave','avivar','larSuinos'].includes(r.baseKey)?[r.installationCode,r.situation]:[])].filter(Boolean).join(' · ') || 'Registro sem referência';
   const vr=r=>`Benfeitorias: ${P().money(P().number(r?.vrBuildings))} · Animais: ${P().money(P().number(r?.vrAnimals))}`;
   let controller,changed;
   function historyRow(c,r) {

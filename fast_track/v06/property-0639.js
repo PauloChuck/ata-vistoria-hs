@@ -49,6 +49,10 @@
     if (!records.length || records.some(r=>!r)) throw Error('Registro não encontrado.');
     if (['new','unit','total'].includes(kind) && !text(c.name)) throw Error('Informe a identificação da propriedade antes de associar registros.');
     if (kind==='new' && !text(label)) throw Error('Informe a identificação da instalação física.');
+    if (kind==='new' && records.some(r=>['somave','avivar','larSuinos'].includes(r.baseKey) && r.installationCode &&
+        c.records.some(other=>other.id!==r.id && other.baseKey===r.baseKey && other.installationCode===r.installationCode && c.assignments[other.id]?.kind==='unit'))) {
+      throw Error('Esta instalação já está na ficha. Associe o lançamento como versão da instalação existente.');
+    }
     if (kind==='unit' && !c.units.some(u=>u.id===unitId && !u.manual)) throw Error('Escolha a instalação que receberá esta versão.');
     if (['new','unit'].includes(kind) && records.some(r=>r.raw?.totalPropriedade===true || r.raw?.escopoValores==='propriedade')) throw Error('Este registro está identificado como total da propriedade. Classifique-o como total consolidado.');
     if (kind==='new') { unitId=id(); c.units.push({id:unitId,label:text(label),identity:copy(records[0]),selected:true,affected:false,applicable:''}); kind='unit'; }
