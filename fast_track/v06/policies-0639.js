@@ -118,6 +118,11 @@
   function matchesLocal(data,selection) {
     const local=localIdentity(selection);
     if (!local.baseKey || !local.activity || !selection?.confirmed) return false;
+    const group={somave:'somave',avivar:'avivar',larsuinos:'lar'}[local.baseKey];
+    if (group) {
+      const tokens=value=>matchText(value).split(/[^a-z0-9]+/);
+      if (!tokens(local.group).includes(group) || !tokens(data.operacao.empresa_grupo_exibicao).includes(group)) return false;
+    }
     const activity=v=>{
       const n=matchText(v);
       return local.baseKey==='larpostura' ? ({'aves de postura':'postura','aves de recria':'recria','aves recria':'recria'}[n] || n) : n;

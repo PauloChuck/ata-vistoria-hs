@@ -206,7 +206,7 @@
           const widths=block.widths.map(w=>Math.round(w*9072/100));
           widths[widths.length-1]+=9072-widths.reduce((a,b)=>a+b,0);
           const cell=(v,i,{header=false,span=1,title=false,keepNext=false}={})=>new TableCell({
-            children:[p(v,{size:header?17:title?25:18,bold:header||title,color:title?'930C0C':BLACK,alignment:title || block.columns[i]==='NOME'||i===0?AlignmentType.LEFT:AlignmentType.CENTER,keepNext})],
+            children:[p(v,{size:title?25:block.compact?(header?15:16):(header?17:18),bold:header||title,color:title?'930C0C':BLACK,alignment:title || block.columns[i]==='NOME'||i===0?AlignmentType.LEFT:AlignmentType.CENTER,keepNext})],
             columnSpan:span,width:{size:span>1?9072:widths[i],type:WidthType.DXA},verticalAlign:VerticalAlign.CENTER,
             margins:{top:title?130:90,bottom:title?130:90,left:i===0?150:55,right:55},
             shading:{fill:header?'EAEAEA':title?'FFF9F6':'FFFFFF'},

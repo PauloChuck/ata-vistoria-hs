@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const IMPORTER_VERSION = '0.6.3.9';
+  const IMPORTER_VERSION = '0639.17';
   const NORMALIZED_SCHEMA_VERSION = 3;
   const SELECTION_SCHEMA_VERSION = 3;
   const DB_NAME = 'HSFastTrackCooperators';
@@ -42,7 +42,37 @@
       label:'Lar — Postura e Recria', cooperative:'Lar', activity:'Postura e Recria',
       detailLists:[['iniciais','Base inicial']],
       referenceLists:[['endossos','Endosso']], noticeLists:[], activityField:'tipo'
+    },
+    somave: {
+      label:'Somave', cooperative:'Somave', activity:'Aves de Corte',
+      detailLists:[['registros','Base inicial']], referenceLists:[], noticeLists:[]
+    },
+    avivar: {
+      label:'Avivar', cooperative:'Avivar', activity:'Aves de Corte',
+      detailLists:[['inicial','Base inicial'],['endossos','Endosso']], referenceLists:[], noticeLists:[]
+    },
+    larSuinos: {
+      label:'Lar — Suínos', cooperative:'Lar', activity:'Suínos',
+      detailLists:[['registros','Base inicial']], referenceLists:[['endossos','Endosso']], noticeLists:[]
     }
+  };
+
+  // Explicit field sets prevent annual production, silo capacity and unit prices
+  // from being picked up by the more permissive aliases of the original sources.
+  const SOURCE_FIELDS = {
+    somave:{installationCode:['galpao'],installationType:['tipoGalpao'],area:['area'],capacity:['capacidade'],
+      vrBuildings:['vrAviarios'],vrAnimals:['vrAves']},
+    avivar:{installationCode:['galpao'],installationType:['tipoGalpao'],area:['area'],capacity:['capacidade'],
+      vrBuildings:['vrAviario','vrAviarios'],vrAnimals:['vrAnimais'],municipality:['cidade','municipio']},
+    larSuinos:{name:['nomeProdutor'],installationCode:['barracao'],vrBuildings:['valorEstrutura'],vrAnimals:[],capacity:[]}
+  };
+  const SOURCE_EXTRAS = {
+    somave:{nucleo:'Núcleo',galpao:'Galpão',endereco:'Endereço',fazenda:'Fazenda',tipoGalpao:'Tipo de galpão',
+      qtdSilo:'Quantidade de silos',capSilo:'Capacidade dos silos',densidade:'Densidade',regiao:'Região',
+      lucrosCessantes:'Lucros cessantes',qtdAvesAnual:'Quantidade anual de aves'},
+    avivar:{comprimento:'Comprimento',largura:'Largura',tipoGalpao:'Tipo de galpão',protocolo:'Protocolo',
+      clausula:'Cláusula',valorAves:'Valor unitário da ave'},
+    larSuinos:{granja:'Granja',barracao:'Barracão',anoConstrucao:'Ano de construção'}
   };
 
   const FIELD_ALIASES = {
@@ -112,7 +142,14 @@
       .replace(/\s+/g,' ');
   }
 
-  function normalizeKey(value) { return normalizeText(splitCamel(value)); }
+  // The same column names recur across thousands of rows. Cache only during parsing.
+  let columnKeys = null, fieldMaps = null;
+  function normalizeKey(value) {
+    if (columnKeys?.has(value)) return columnKeys.get(value);
+    const key=normalizeText(splitCamel(value));
+    if (columnKeys && columnKeys.size<1024) columnKeys.set(value,key);
+    return key;
+  }
 
   function stableId(value) {
     let hash = 2166136261;
@@ -414,7 +451,9 @@
   }
 
   function keyMap(record) {
+    if (fieldMaps?.has(record)) return fieldMaps.get(record);
     const map = new Map();
+    if (fieldMaps && isPlainObject(record)) fieldMaps.set(record,map);
     for (const key of Object.keys(record || {})) {
       const normalized = normalizeKey(key);
       if (!map.has(normalized)) map.set(normalized,[]);
@@ -480,10 +519,29 @@
     return Object.fromEntries(Object.keys(FIELD_ALIASES).map((name)=>[name,findMappedField(record,name)]));
   }
 
+  function sourceFields(raw,baseKey) {
+    const mapped=mappedFields(raw);
+    if (!SOURCE_FIELDS[baseKey]) return mapped;
+    for (const [key,aliases] of Object.entries(SOURCE_FIELDS[baseKey])) mapped[key]=fieldByAliases(raw,aliases);
+    const label=(prefix,value)=>hasPrimitiveValue(value) ? prefix+' '+primitiveText(value) : '';
+    const code=mapped.installationCode;
+    if (baseKey==='larSuinos') {
+      const farm=label('Granja',raw.granja);
+      mapped.local={key:'granja',value:farm};
+      code.value=[farm,label('Barracão',code.value)].filter(Boolean).join(' / ');
+    } else {
+      const nucleus=label('Núcleo',raw.nucleo);
+      code.value=[nucleus,label('Galpão',code.value)].filter(Boolean).join(' / ');
+      if (baseKey==='somave') mapped.local={key:'endereco',value:[nucleus,primitiveText(raw.fazenda),primitiveText(raw.endereco)].filter(Boolean).join(' · ')};
+    }
+    return mapped;
+  }
+
   function personFields(raw,parent,baseKey) {
     const values={},origins={};
     for (const key of ['cpf','personId','companyGroup','cooperative']) {
-      const direct=findMappedField(raw,key),inParent=findMappedField(parent,key);
+      const direct=baseKey==='avivar' && key==='personId' ? fieldByAliases(raw,['codigo','codigo produtor']) : findMappedField(raw,key);
+      const inParent=findMappedField(parent,key);
       const field=direct.key || direct.ambiguous ? direct : inParent;
       values[key]=primitiveText(field.value);
       if (field.key) origins[key]={scope:field===direct?'record':'cooperator',field:field.key,value:values[key]};
@@ -583,7 +641,7 @@
       }
       const name = cooperatorName(value,hint);
       const structural = hasStructuralData(value,baseKey);
-      const flat = recognizedSignalCount(value) > 0;
+      const flat = !structural && recognizedSignalCount(value) > 0;
       if (name && (structural || flat || !hasNestedCollection(value))) {
         result.push({header:false,raw:value,path,key:plausibleNameHint(hint) || path.at(-1) || String(result.length),name});
         return;
@@ -729,7 +787,7 @@
   function mapDetailedRecord(baseKey,descriptor,index,digest) {
     const def = BASE_DEFINITIONS[baseKey];
     const raw = descriptor.raw;
-    const mapped = mappedFields(raw);
+    const mapped = sourceFields(raw,baseKey);
     const warnings = [...(descriptor.warnings || [])];
     for (const [name,field] of Object.entries(mapped)) if (field.ambiguous) warnings.push(`Campo “${name}” ambíguo: ${(field.candidates || []).join(', ')}.`);
     const combined = hasPrimitiveValue(mapped.coordinates.value) ? parseCombinedCoordinates(mapped.coordinates.value) : null;
@@ -748,6 +806,9 @@
     const vrDifference = historicalExit || isVrMovementDifference(descriptor.origin,situation);
     if (normalizeText(descriptor.origin) === 'endosso') warnings.push('Registro histórico de endosso: a referência não comprova a vigência na data do sinistro. Confira a aplicabilidade e o significado dos valores antes de utilizá-los.');
     const extraFields = [];
+    for (const [key,label] of Object.entries(SOURCE_EXTRAS[baseKey] || {})) {
+      if (hasPrimitiveValue(raw[key])) extraFields.push({key,label,value:primitiveText(raw[key]),sourceField:key});
+    }
     if (hasPrimitiveValue(mapped.materialDamageAviaries.value)) extraFields.push({
       key:'materialDamageAviaries',label:'Total Danos Materiais Aviários',value:primitiveText(mapped.materialDamageAviaries.value),
       sourceField:mapped.materialDamageAviaries.key || 'danosAviarios',canUseAs:'vrBuildings',requiresEquivalenceConfirmation:true
@@ -781,6 +842,12 @@
       fieldOrigins:Object.fromEntries(Object.entries(mapped).map(([key,value])=>[key,value.key || null]))
     };
     record.installations = mapInstallation(raw,baseKey,mapped,recordId);
+    if (SOURCE_FIELDS[baseKey]) {
+      if (record.area && !record.areaUnit) record.areaUnit='m²';
+      if (record.installations.length) record.installations[0].areaUnit=record.areaUnit;
+      if (baseKey==='larSuinos') record.capacityConcept=record.capacityUnit='';
+      record.historicalExit=historicalExit;
+    }
     record.searchName = normalizeText(record.name);
     record.hasLocationIdentity = Boolean(record.municipality || record.localIdentification || record.latitude || record.longitude || record.installationCode);
     record.relatedGroupKey = `${digest}:${baseKey}:${record.cooperatorKey}`;
@@ -798,12 +865,25 @@
       municipality:'',state:'',localIdentification:'',latitude:'',longitude:'',installationCode:'',
       area:'',areaUnit:'',capacity:'',capacityUnit:'',capacityConcept:'Capacidade/quantidade informada',
       vrBuildings:'',vrAnimals:'',category:descriptor.origin,reference:descriptor.text || '',
-      situation:descriptor.situation || '',warnings:[...(descriptor.warnings || []),'Referência de endosso sem detalhamento de local, instalação ou valores.'],
+      situation:descriptor.situation || '',warnings:[...(descriptor.warnings || []),baseKey==='larSuinos' ? 'Consulte a planilha de endosso indicada. A referência não detalha instalações ou valores.' : 'Referência de endosso sem detalhamento de local, instalação ou valores.'],
       installations:[],extraFields:[],raw:isPlainObject(descriptor.raw) ? clone(descriptor.raw) : descriptor.raw,
       fieldOrigins:{},searchName:normalizeText(descriptor.cooperatorName),hasLocationIdentity:false,
       relatedGroupKey:`${digest}:${baseKey}:${descriptor.cooperatorKey}`
     };
     return record;
+  }
+
+  function avivarNonRecord(row,name) {
+    const producer=normalizeText(row.nomeProdutor || name);
+    const headings=['nome','nome do produtor','nome produtor','produtor','codigo','codigo do produtor','cpf cnpj','cpf','cnpj','municipio','cidade','estado','galpao','latitude','longitude','area','capacidade'];
+    const labels=Object.values(row).filter(v=>typeof v==='string' && headings.includes(normalizeText(v)));
+    if (labels.length>=2 || (labels.length && headings.includes(producer))) return 'cabecalhosIgnorados';
+    const identity=['codigo','galpao','cidade','municipio','latitude','longitude','tipoGalpao','protocolo'];
+    const amounts=['area','capacidade','vrAviario','vrAviarios','vrAnimais'];
+    const totalName=/^(?:sub ?total|total|totais)(?: |$)/.test(producer);
+    if ((totalName || !/[a-z]/.test(producer)) && !identity.some(k=>hasPrimitiveValue(row[k]))
+        && amounts.filter(k=>hasPrimitiveValue(row[k])).length>=(totalName?1:2)) return 'totalizadoresIgnorados';
+    return '';
   }
 
   function adaptBase(baseKey,source,digest) {
@@ -812,6 +892,8 @@
     const records = [];
     const counts = {cadastros:0,detalhados:0,referencias:0,referenciasVinculadas:0,avisos:0,cabecalhosIgnorados:0,itensIgnorados:0,cadastrosSemDetalhe:0};
     const discovered = discoverCooperators(source,baseKey);
+    counts.cadastrosBrutos=discovered.length;
+    counts.totalizadoresIgnorados=0;
     const cooperators = discovered.filter((entry)=>!entry.header);
     counts.cabecalhosIgnorados += discovered.filter((entry)=>entry.header).length;
     for (const entry of discovered.filter((entry)=>entry.header)) for (const [list] of def.detailLists) {
@@ -827,13 +909,33 @@
       const commonWarnings = noticeTexts(cooperator.raw,baseKey);
       counts.avisos += commonWarnings.length;
       const firstRecordIndex=records.length;
+      const ignoredBefore=counts.itensIgnorados;
       const detailedReferences = [];
       let detailedForCooperator = 0;
       for (const [listName,origin] of def.detailLists || []) {
         const entry = findStructuralEntry(cooperator.raw,listName);
         if (!entry) continue;
-        const flattened = flattenDetailedValues(entry[1],baseKey);
+        let rows=entry[1];
+        if (baseKey==='somave' && Array.isArray(rows) && Array.isArray(cooperator.raw.colunas)) {
+          const keys=cooperator.raw.colunas.map(c=>primitiveText(c?.key || c));
+          rows=rows.map(row=>{
+            if (!Array.isArray(row)) return row;
+            if (row.length>keys.length || keys.some(k=>!k) || new Set(keys).size!==keys.length) {
+              throw new Error('As colunas da Somave não correspondem aos registros. Confira o HTML de origem.');
+            }
+            return Object.fromEntries(row.map((v,i)=>[keys[i],v]));
+          });
+        }
+        const flattened = flattenDetailedValues(rows,baseKey);
         for (const [listIndex,item] of flattened.entries()) {
+          if (baseKey==='avivar' && isPlainObject(item.raw)) {
+            const ignored=avivarNonRecord(item.raw,name);
+            if (ignored) {
+              counts[ignored]++;
+              counts.itensIgnorados++;
+              continue;
+            }
+          }
           if (item.header) {
             counts.cabecalhosIgnorados += 1;
             counts.itensIgnorados += 1;
@@ -879,6 +981,10 @@
         },recordIndex++,digest));
         counts.detalhados += 1; detailedForCooperator += 1;
       }
+      if (counts.itensIgnorados>ignoredBefore && records.length===firstRecordIndex && baseKey==='avivar') {
+        counts.cadastros--;
+        continue;
+      }
       if (!detailedForCooperator) counts.cadastrosSemDetalhe += 1;
       if (records.length === firstRecordIndex) {
         const notice=mapReferenceRecord(baseKey,{
@@ -909,15 +1015,24 @@
     const counts = {};
     const countDetails = {};
     const warnings = [];
+    const recognizedBases=[];
+    const unknownBases=Object.keys(data).filter(key=>!Object.keys(BASE_DEFINITIONS).some(k=>normalizeKey(k)===normalizeKey(key)));
+    if (unknownBases.length) warnings.push('Bases não reconhecidas em DATA: '+unknownBases.join(', ')+'.');
     for (const [baseKey,definition] of Object.entries(BASE_DEFINITIONS)) {
       const sourceKey = Object.keys(data).find((key)=>normalizeKey(key) === normalizeKey(baseKey));
       if (!sourceKey) {
         counts[baseKey] = 0;
         countDetails[baseKey] = {cadastros:0,detalhados:0,referencias:0,referenciasVinculadas:0,avisos:0,cabecalhosIgnorados:0,itensIgnorados:0,cadastrosSemDetalhe:0};
-        warnings.push(`Base “${baseKey}” não encontrada no objeto DATA.`);
+        if (!SOURCE_FIELDS[baseKey]) warnings.push(`Base “${baseKey}” não encontrada no objeto DATA.`);
         continue;
       }
-      const adapted = adaptBase(baseKey,data[sourceKey],digest);
+      recognizedBases.push(baseKey);
+      let adapted;
+      columnKeys=new Map(); fieldMaps=new WeakMap();
+      try { adapted=adaptBase(baseKey,data[sourceKey],digest); }
+      finally { columnKeys=null; fieldMaps=null; }
+      const issues=adapted.records.filter(r=>r.warnings.some(w=>/ambígu|incompatíveis/.test(w))).length;
+      if (issues) warnings.push(`${definition.label} — ${issues} registro(s) com campos ambíguos ou coordenadas a conferir.`);
       records.push(...adapted.records);
       counts[baseKey] = adapted.counts.detalhados;
       countDetails[baseKey] = adapted.counts;
@@ -934,7 +1049,7 @@
       fileName:fileMeta.name || 'CONSULTA DE COOPERADOS.html',fileLastModified:fileMeta.lastModified ? new Date(fileMeta.lastModified).toISOString() : null,
       sizeBytes:fileMeta.size || new Blob([html]).size,sha256:digest,
       versionLabel:`${fileMeta.name || 'Base HTML'} · importador ${IMPORTER_VERSION} · SHA-256 ${digest.slice(0,12)}`,
-      counts,countDetails,totalRecords:records.length,totalDetailedRecords,totalReferences,totalNotices,warnings:[...new Set(warnings)],records,
+      recognizedBases,unknownBases,counts,countDetails,totalRecords:records.length,totalDetailedRecords,totalReferences,totalNotices,warnings:[...new Set(warnings)],records,
       sourceHtml:html
     };
   }
@@ -987,32 +1102,49 @@
   // Upgrade the local index only. Saved case snapshots are not silently rewritten.
   async function compatibleBase(base) {
     if (validBase(base)) return base;
-    if (!base || base.schemaVersion < NORMALIZED_SCHEMA_VERSION || !Array.isArray(base.records)) return null;
-    let upgraded;
+    if (!base) return null;
     if (base.sourceHtml) {
-      upgraded=await buildBase(base.sourceHtml,{name:base.fileName,size:base.sizeBytes});
-      upgraded.loadedAt=base.loadedAt;upgraded.fileLastModified=base.fileLastModified;
-    } else {
-      upgraded=clone(base);upgraded.importerVersion=IMPORTER_VERSION;
-      upgraded.records=upgraded.records.map(r=>r.recordType==='detail' ? {...r,...personFields(r.raw,{},r.baseKey),activity:activityFor(r.baseKey,r.raw,{})} : r);
+      try {
+        const next=await buildBase(base.sourceHtml,{name:base.fileName,size:base.sizeBytes});
+        if (next.totalDetailedRecords && (!base.sha256 || next.sha256===base.sha256)) {
+          next.fileLastModified=base.fileLastModified;
+          return next;
+        }
+      } catch { /* Keep the previous index usable until a fresh HTML is selected. */ }
     }
+    if (base.schemaVersion < NORMALIZED_SCHEMA_VERSION || !Array.isArray(base.records)) return null;
+    const upgraded=clone(base);
+    upgraded.needsHtml=true;
+    upgraded.records=upgraded.records.map(r=>r.recordType==='detail' && BASE_DEFINITIONS[r.baseKey] ? {...r,...personFields(r.raw,{},r.baseKey),activity:activityFor(r.baseKey,r.raw,{})} : r);
     return upgraded;
+  }
+
+  async function restoreIndex(base) {
+    const next=await compatibleBase(base);
+    if (next && next!==base && !next.needsHtml) {
+      try { await saveBase(next); }
+      catch { next.warnings.push('Índice atualizado apenas nesta sessão. Verifique o espaço disponível no navegador.'); }
+    }
+    return next;
   }
 
   async function loadBase() {
     staleBaseDetected = false;
     try {
       const current = await dbGet(KEY);
-      const compatible=await compatibleBase(current);if (compatible) return compatible;
+      const compatible=await restoreIndex(current);if (compatible) return compatible;
       if (current) staleBaseDetected = true;
       const legacy = await dbGet(LEGACY_KEY);
+      if (legacy?.sourceHtml) { const restored=await restoreIndex(legacy); if (restored) return restored; }
       if (legacy) staleBaseDetected = true;
     } catch {}
     try {
       const current = JSON.parse(localStorage.getItem(FALLBACK_KEY) || 'null');
-      const compatible=await compatibleBase(current);if (compatible) return compatible;
+      const compatible=await restoreIndex(current);if (compatible) return compatible;
       if (current) staleBaseDetected = true;
-      if (localStorage.getItem(LEGACY_FALLBACK_KEY)) staleBaseDetected = true;
+      const legacy=JSON.parse(localStorage.getItem(LEGACY_FALLBACK_KEY) || 'null');
+      if (legacy?.sourceHtml) { const restored=await restoreIndex(legacy); if (restored) return restored; }
+      if (legacy) staleBaseDetected = true;
     } catch {}
     return null;
   }
@@ -1022,7 +1154,7 @@
     const municipality = primitiveText(confirmed?.municipality);
     const state = primitiveText(confirmed?.state);
     const municipalityState = [municipality,state].filter(Boolean).join(' - ');
-    return [local,municipalityState].filter(Boolean).join(', ');
+    return [confirmed?.companyGroup==='Avivar' && local===municipality ? '' : local,municipalityState].filter(Boolean).join(', ');
   }
 
   function sourceDescriptor(record) {
@@ -1061,10 +1193,29 @@
     };
   }
 
+  function samePropertyCandidate(a,b) {
+    if (!SOURCE_FIELDS[a.baseKey] && !SOURCE_FIELDS[b.baseKey]) return true;
+    if (a.baseKey!==b.baseKey || a.cooperatorKey!==b.cooperatorKey || a.activity!==b.activity) return false;
+    const differs=(x,y)=>hasPrimitiveValue(x) && hasPrimitiveValue(y) && normalizeText(x)!==normalizeText(y);
+    if (differs(a.personId,b.personId) || differs(a.name,b.name) || differs(a.municipality,b.municipality) || differs(a.state,b.state)) return false;
+    return !['nucleo','fazenda','endereco','granja'].some(k=>differs(a.raw?.[k],b.raw?.[k]));
+  }
+
+  // Only an explicitly chosen, numbered installation can start a unit. An endorsement
+  // of an existing unit remains a version; the regulator decides which values apply.
+  function identifySelectedUnit(c,r) {
+    if (!SOURCE_FIELDS[r.baseKey] || !c.name || r.historicalExit || !r.installationCode ||
+        !hasPrimitiveValue(r.raw.galpao ?? r.raw.barracao) || r.raw.totalPropriedade===true || r.raw.escopoValores==='propriedade') return;
+    const previous=c.units.find(u=>u.identity?.installationCode===r.installationCode);
+    const P=window.FastTrackProperty;
+    if (previous) P.assign(c,[r.id],{kind:'unit',unitId:previous.id});
+    else P.assign(c,[r.id],{kind:'new',label:r.installationCode,applicable:true});
+  }
+
   function relatedRecordsFor(record) {
     if (!loadedBase) return [];
     return loadedBase.records
-      .filter((candidate)=>candidate.id !== record.id && candidate.recordType === 'detail' && candidate.baseKey === record.baseKey && candidate.cooperatorKey === record.cooperatorKey)
+      .filter((candidate)=>candidate.id !== record.id && candidate.recordType === 'detail' && candidate.baseKey === record.baseKey && candidate.cooperatorKey === record.cooperatorKey && samePropertyCandidate(record,candidate))
       .map(relatedSnapshot);
   }
 
@@ -1101,6 +1252,7 @@
     const cpfA=digits(a.cpf || (normalizeText(fields.claimantName)===normalizeText(a.name) ? fields.claimantCpf : '')),cpfB=digits(b.cpf);
     if (cpfA.length===11 && cpfB.length===11) return cpfA===cpfB?'same':'different';
     if (normalizeText(a.name)!==normalizeText(b.name)) return 'different';
+    if (sa.baseKey==='avivar' && sb.baseKey==='avivar' && a.personId && b.personId && a.personId!==b.personId) return 'different';
     if (previous.sourceRecordId && previous.sourceRecordId===next.sourceRecordId) return 'same';
     if (sa.baseKey && sa.baseKey===sb.baseKey && sa.cooperatorKey!=null && String(sa.cooperatorKey)===String(sb.cooperatorKey)
       && sa.baseSha256 && sa.baseSha256===sb.baseSha256 && JSON.stringify(sa.cooperatorPath || [])===JSON.stringify(sb.cooperatorPath || [])) return 'same';
@@ -1130,7 +1282,9 @@
   function localSelection(record) {
     const selection=selectionFromRecord(record);
     // Other records remain available in the search/related snapshot, outside this property's composition.
-    selection.composition=window.FastTrackProperty.create([relatedSnapshot(record)],record.localIdentification);
+    const propertyName=record.localIdentification || (SOURCE_FIELDS[record.baseKey] && record.municipality) || '';
+    selection.composition=window.FastTrackProperty.create([relatedSnapshot(record)],propertyName);
+    identifySelectedUnit(selection.composition,record);
     return window.FastTrackProperty.sync(selection);
   }
 
@@ -1282,12 +1436,28 @@
       if (staleBaseDetected) return '<div class="notice warn"><strong>Reimportação necessária.</strong> A base armazenada foi criada pelo importador anterior e não será reutilizada, pois pode conter registros incompletos. Selecione novamente o arquivo CONSULTA DE COOPERADOS.html.</div>';
       return '<div class="notice info">Nenhuma base de cooperados foi carregada neste navegador. Atualize a base utilizando o arquivo HTML de consulta.</div>';
     }
-    const countItems=Object.entries(BASE_DEFINITIONS).map(([key,definition])=>{
-      const detail=loadedBase.countDetails?.[key] || {};
-      return `${definition.label}: ${detail.cadastros || 0} cadastro(s), ${detail.detalhados || 0} detalhado(s), ${detail.referencias || 0} referência(s) sem detalhamento, ${detail.avisos || 0} aviso(s) de titularidade${detail.referenciasVinculadas ? `, ${detail.referenciasVinculadas} referência(s) vinculada(s)` : ''}${detail.cabecalhosIgnorados ? `, ${detail.cabecalhosIgnorados} cabeçalho(s) e ${detail.itensIgnorados || 0} item(ns) de cabeçalho ignorado(s)` : ''}${detail.cadastrosSemDetalhe ? `, ${detail.cadastrosSemDetalhe} cadastro(s) sem detalhe de local` : ''}`;
-    }).join(' · ');
-    const warnings=loadedBase.warnings?.length ? `<details class="cooperator-base-warnings"><summary>${loadedBase.warnings.length} aviso(s) de importação</summary><ul>${loadedBase.warnings.map((warning)=>`<li>${esc(warning)}</li>`).join('')}</ul></details>` : '';
-    return `<div class="cooperator-base-status"><strong>Base em uso:</strong> ${esc(loadedBase.versionLabel)}<br><span>${loadedBase.totalDetailedRecords} registros detalhados e ${loadedBase.totalReferences} referências sem detalhamento · carregada em ${esc(displayDateTime(loadedBase.loadedAt))}</span><small>${esc(countItems)}</small>${warnings}<p>Base local importada manualmente. Não há sincronização automática com o portal. O HTML é interpretado sem executar seus scripts.</p></div>`;
+    const keys=loadedBase.recognizedBases || Object.keys(loadedBase.countDetails || {});
+    const rows=keys.map(key=>{
+      const d=loadedBase.countDetails?.[key] || {};
+      const counts=[`${d.cadastros || 0} cadastros${d.cadastrosBrutos>d.cadastros ? ` (${d.cadastrosBrutos} brutos)` : ''}`,
+        `${d.detalhados || 0} registros detalhados`,`${d.referencias || 0} referências sem detalhamento`];
+      for (const [field,label] of [['cadastrosSemDetalhe','cadastros sem detalhe'],['cabecalhosIgnorados','cabeçalho(s) ignorado(s)'],
+        ['totalizadoresIgnorados','totalizador(es) ignorado(s)'],['referenciasVinculadas','referências vinculadas'],['avisos','avisos de titularidade']]) {
+        if (d[field]) counts.push(d[field]+' '+label);
+      }
+      return `<li><strong>${esc(BASE_DEFINITIONS[key]?.label || key)}</strong> · ${esc(counts.join(' · '))}</li>`;
+    }).join('');
+    const warnings=loadedBase.warnings?.length ? `<details class="cooperator-base-warnings"><summary>${loadedBase.warnings.length} aviso(s) de importação</summary><ul>${loadedBase.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>` : '';
+    const help=loadedBase.needsHtml
+      ? 'O HTML original não pôde ser reprocessado. Use “Atualizar base por HTML” e selecione novamente o arquivo. O índice anterior foi mantido.'
+      : keys.length<Object.keys(BASE_DEFINITIONS).length ? 'Para consultar as bases restantes, use “Atualizar base por HTML” e selecione o arquivo completo.' : '';
+    return `<div class="cooperator-base-status"><strong>Base em uso · ${esc(loadedBase.fileName)}</strong>
+      <span>${keys.length} bases reconhecidas · ${loadedBase.totalDetailedRecords} registros detalhados · ${loadedBase.totalReferences} referências sem detalhamento</span>
+      <small style="overflow-wrap:anywhere">Atualização em ${esc(displayDateTime(loadedBase.loadedAt))} · Importador ${esc(loadedBase.importerVersion)} · SHA-256 ${esc(loadedBase.sha256)}</small>
+      ${help ? `<div class="notice warn">${help}</div>` : ''}
+      ${loadedBase.unknownBases?.length ? `<div class="notice warn">Bases não reconhecidas em DATA: ${esc(loadedBase.unknownBases.join(', '))}.</div>` : ''}
+      <details><summary>Cadastros e registros por base</summary><ul>${rows}</ul></details>${warnings}
+      <p>Base local importada manualmente. O HTML é interpretado sem executar seus scripts.</p></div>`;
   }
 
   function renderBaseStatus() { const host=$('cooperatorBaseStatus'); if (host) host.innerHTML=baseStatusHtml(); }
@@ -1305,11 +1475,17 @@
   }
 
   function resultCard(record) {
+    if (record.baseKey==='larSuinos' && record.recordType==='reference') {
+      return `<article class="cooperator-result-card cooperator-reference-card"><h4>${esc(record.name)}</h4>
+        <span class="cooperator-badge">${esc(record.baseLabel)}</span> <strong>${esc(record.reference)}</strong>
+        <p class="helper">Consulte a planilha de endosso indicada. A referência não detalha instalações ou valores.</p></article>`;
+    }
     const coordinates=[record.latitude,record.longitude].filter(Boolean).join(' / ') || 'Não informado';
     const badges=[record.baseLabel,record.activity,record.recordType === 'reference' ? 'Referência sem detalhamento' : record.recordType === 'notice' ? 'Cadastro sem detalhe de local' : '',record.situation].filter(Boolean).map((value)=>`<span class="cooperator-badge">${esc(value)}</span>`).join('');
     const warning=record.warnings.length ? `<div class="cooperator-result-warning">${esc(record.warnings[0])}${record.warnings.length > 1 ? `<details><summary>Mais ${record.warnings.length - 1} aviso(s)</summary><ul>${record.warnings.slice(1).map(w=>`<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}</div>` : '';
     const selection=controller?.getState()?.cooperatorSelection;
-    const addition=record.recordType==='detail' && selection?.composition ? `<button class="btn secondary" type="button" data-action="add-record-to-property" data-add-record-id="${attr(record.id)}">Acrescentar instalação à mesma propriedade</button>` : '';
+    const primary=selection?.composition?.records.find(r=>r.id===selection.sourceRecordId);
+    const addition=record.recordType==='detail' && selection?.composition && (!primary || samePropertyCandidate(primary,record)) ? `<button class="btn secondary" type="button" data-action="add-record-to-property" data-add-record-id="${attr(record.id)}">Acrescentar instalação à mesma propriedade</button>` : '';
     const button=record.recordType === 'detail'
       ? `<div class="cooperator-selection-actions"><button class="btn primary" type="button" data-action="use-cooperator-record" data-record-id="${attr(record.id)}">Utilizar dados deste local</button>${addition}</div>`
       : '<button class="btn secondary" type="button" disabled title="Este cadastro não contém dados suficientes para selecionar um local">Sem detalhe de local</button>';
@@ -1320,6 +1496,8 @@
         <div><span>Empresa / grupo</span><strong>${esc(record.companyGroup || 'Não informado')}</strong></div>
         <div><span>Cooperativa afiliada</span><strong>${esc(record.cooperative || 'Não informado')}</strong></div>
         <div><span>Atividade</span><strong>${esc(record.activity || 'Não informado')}</strong></div>
+        ${record.baseKey==='avivar' && record.personId ? `<div><span>Código do produtor</span><strong>${esc(record.personId)}</strong></div>` : ''}
+        ${SOURCE_FIELDS[record.baseKey] && record.area ? `<div><span>Área construída</span><strong>${esc(valueWithUnit(record.area,record.areaUnit))}</strong></div>` : ''}
         <div><span>Município</span><strong>${esc(record.municipality || 'Não informado')}</strong></div>
         <div><span>Local / propriedade</span><strong>${esc(localLabel)}</strong></div>
         <div><span>Coordenadas</span><strong>${esc(coordinates)}</strong></div>
@@ -1330,7 +1508,7 @@
         <div><span>${esc(record.capacityConcept || 'Capacidade/quantidade')}</span><strong>${esc(valueWithUnit(record.capacity,record.capacityUnit))}</strong></div>
         <div><span>VR de benfeitorias</span><strong>${esc(displayMoney(record.vrBuildings))}</strong></div>
         <div><span>VR de animais</span><strong>${esc(displayMoney(record.vrAnimals))}</strong></div>
-        ${(record.extraFields || []).map((extra)=>`<div><span>${esc(extra.label)}</span><strong>${esc(displayMoney(extra.value))}</strong></div>`).join('')}
+        ${(record.extraFields || []).map((extra)=>`<div><span>${esc(extra.label)}</span><strong>${esc(SOURCE_FIELDS[record.baseKey] && !['lucrosCessantes','valorAves','vrAnimalsMovement','vrBuildingsMovement'].includes(extra.key) ? extra.value : displayMoney(extra.value))}</strong></div>`).join('')}
       </div>${warning}
     </article>`;
   }
@@ -1340,11 +1518,11 @@
     if (!host || !notice) return;
     const query=normalizeText($('cooperatorSearch')?.value || '');
     if (!loadedBase) { notice.className=staleBaseDetected ? 'notice warn' : 'notice info'; notice.textContent=staleBaseDetected ? 'Reimporte o HTML: a base anterior foi invalidada por conter leitura incompleta.' : 'Carregue a base HTML antes de pesquisar.'; host.innerHTML=''; return; }
-    if (!query) { notice.className='notice info'; notice.textContent='Digite parte do nome do cooperado ou integrado.'; host.innerHTML=''; return; }
+    if (!query) { notice.className='notice info'; notice.textContent='Digite parte do nome ou o código do produtor Avivar.'; host.innerHTML=''; return; }
     const cooperative=$('cooperatorCooperativeFilter')?.value || '', activity=$('cooperatorActivityFilter')?.value || '';
     const searchKey=JSON.stringify([query,cooperative,activity]);
     if (searchKey !== lastSearchKey) { resultLimit=MAX_RESULTS; lastSearchKey=searchKey; }
-    searchResults=loadedBase.records.filter((record)=>record.searchName.includes(query) && (!cooperative || record.companyGroup === cooperative) && (!activity || record.activity === activity));
+    searchResults=loadedBase.records.filter((record)=>(record.searchName.includes(query) || (record.baseKey==='avivar' && normalizeText(record.personId).includes(query))) && (!cooperative || record.companyGroup === cooperative) && (!activity || record.activity === activity));
     searchResults.sort((a,b)=>{
       if (a.recordType !== b.recordType) return a.recordType === 'detail' ? -1 : 1;
       return [a.baseLabel,a.activity,a.municipality,a.installationCode,a.reference].join('|').localeCompare([b.baseLabel,b.activity,b.municipality,b.installationCode,b.reference].join('|'),'pt-BR');
@@ -1544,12 +1722,18 @@
     const record=loadedBase?.records?.find(r=>r.id===id && r.recordType==='detail');
     const state=controller.getState(),selection=state.cooperatorSelection;
     if (!record || !selection?.composition) return;
+    const primary=selection.composition.records.find(r=>r.id===selection.sourceRecordId);
+    if (primary && !samePropertyCandidate(primary,record)) {
+      controller.status('Registro de outra propriedade, produtor ou atividade. Use “Utilizar dados deste local” para trocar de seleção.','warn');
+      return;
+    }
     const relation=personRelation(selection,selectionFromRecord(record),state.fields);
     if (relation==='different') { controller.status('Este registro identifica outro cooperado. Use “Utilizar dados deste local” para substituir a seleção.','warn');return; }
     if (selection.composition.records.some(r=>r.id===record.id)) { controller.status('Este registro já está no histórico desta ficha.','info');return; }
     const property=selection.composition.name || formatRiskAddress(selection.confirmed) || 'a propriedade atual';
     if (!confirm(`${relation==='unknown'?'A fonte não comprova que se trata da mesma pessoa. ':''}Confirma que o registro de ${record.name}, em ${formatRiskAddress(record) || 'local não informado'}, pertence ao mesmo cooperado e à propriedade “${property}”? A identificação da instalação e a escolha dos valores continuam no histórico.`)) return;
     window.FastTrackProperty.add(selection.composition,[relatedSnapshot(record)]);
+    identifySelectedUnit(selection.composition,record);
     selection.associatedRecordIds=[...new Set([...selection.associatedRecordIds,record.id])];
     selectionChanged({autofill:false,renderNow:true});renderResults();
   }
