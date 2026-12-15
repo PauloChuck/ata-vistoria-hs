@@ -44,7 +44,7 @@ const result={checks:[],exports:[],errors:[],success:false};
   assert.equal(await page.locator('#inspectionNarrative').inputValue(),expected);
   const saved=await backup();assert.equal(saved.fields.regulatorOpinion,'Parecer personalizado preservado.');assert.equal(saved.fields.lossDate,'2026-11-03');assert.equal(saved.fields.reportDate,'2026-11-20');
   await action('save-draft');await page.reload();await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);
-  assert.equal(await page.locator('#cooperatorSearch').inputValue(),'');assert.equal(await page.locator('#cooperatorResults').innerText(),'');assert.equal(await page.locator('#cooperatorSearchNotice').innerText(),'Digite parte do nome do cooperado ou integrado.');
+  assert.equal(await page.locator('#cooperatorSearch').inputValue(),'');assert.equal(await page.locator('#cooperatorResults').innerText(),'');assert.equal(await page.locator('#cooperatorSearchNotice').innerText(),'Digite parte do nome ou o código do produtor Avivar.');
   assert.deepEqual(await page.locator('#cooperatorCooperativeFilter,#cooperatorActivityFilter').evaluateAll(es=>es.map(e=>e.value)),filters);assert.equal(await page.evaluate(()=>FastTrackCooperators.getBase().totalDetailedRecords),1);
   const reopened=await backup();for(const key of ['fields','cooperatorSelection','damages','photos','documents','causeEvidence','map','contract','signatures','signatureDetails'])assert.deepEqual(reopened[key],saved[key],key);
   await restore(reopened);assert.deepEqual((await backup()).fields,reopened.fields);

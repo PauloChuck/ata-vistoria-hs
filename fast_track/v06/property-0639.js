@@ -75,13 +75,22 @@
   function totals(value) {
     const c=normalize(value),selected=c.units.filter(u=>u.selected);
     const unresolved=c.records.filter(r=>c.assignments[r.id]?.kind==='unresolved').length;
+    // Show only the expressly chosen row until another record or a unit is associated.
+    // The row is neither a property total nor an inferred physical installation.
+    const row=c.records[0];
+    const sourceOnly=!!c.selectedRecordId && c.records.length===1 && unresolved===1 && !c.units.length &&
+      row.id===c.selectedRecordId && !row.raw?.totalPropriedade && row.raw?.escopoValores!=='propriedade' &&
+      !c.totals.vrBuildings && !c.totals.vrAnimals;
     const full=c.complete && c.units.length>0 && selected.length===c.units.length && !unresolved;
     const scope=full ? 'VR total da propriedade' : 'VR das instalações selecionadas';
     const result={scope,full,unresolved,count:selected.length,totalCount:c.units.length,fields:{}};
     for (const key of ['vrBuildings','vrAnimals']) {
       const totalId=c.totals[key],total=c.records.find(r=>r.id===totalId && c.assignments[r.id]?.kind==='total');
       let amount=null,missing=0,pending=unresolved>0 || !selected.length,origin='Soma das instalações distintas selecionadas';
-      if (totalId) {
+      if (sourceOnly) {
+        amount=number(row[key]);missing=amount==null?1:0;pending=false;
+        origin='Registro selecionado, sem consolidação de instalações.';
+      } else if (totalId) {
         // A whole-property figure cannot be attributed to an expressly partial selection.
         if (total && full) { amount=number(total[key]);missing=amount==null?1:0;origin=`Total consolidado confirmado — ${[total.category,total.reference].filter(Boolean).join(' · ') || 'registro do cadastro'}. Substitui a soma das instalações.`; }
         else { pending=true;origin='Total consolidado não aplicado: confirme a composição completa da propriedade ou use a soma das instalações.'; }
@@ -95,10 +104,11 @@
         amount=available ? cents/100 : null;
       }
       const subtotal=missing>0 || pending;
-      const status=pending ? 'Consolidação pendente de identificação ou escolha dos valores aplicáveis.' : missing ? 'Subtotal dos valores disponíveis; há valores não informados.' : '';
+      const status=sourceOnly ? '' : pending ? 'Consolidação pendente de identificação ou escolha dos valores aplicáveis.' : missing ? 'Subtotal dos valores disponíveis; há valores não informados.' : '';
       result.fields[key]={amount,missing,pending,subtotal,origin,status,display:amount==null ? 'Não informado' : `${subtotal?'Subtotal disponível: ':''}${money(amount)}`};
     }
-    if (Object.values(result.fields).some(f=>f.pending)) result.scope='VR das instalações selecionadas — consolidação pendente';
+    if (sourceOnly) result.scope='VR do registro selecionado';
+    else if (Object.values(result.fields).some(f=>f.pending)) result.scope='VR das instalações selecionadas — consolidação pendente';
     else if (full && Object.values(result.fields).some(f=>f.subtotal)) result.scope='VR da propriedade — subtotal dos valores disponíveis';
     return result;
   }

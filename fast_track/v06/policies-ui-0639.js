@@ -107,6 +107,8 @@
       const result=P.localPolicies(state(),registry);
       localMatch.result={...result,status:current(state())?'kept':result.candidates.length?'choice':'missing'};
     }
+    // The catalogue is independent of the case. A refresh must not invalidate signatures.
+    renderCase(true);
   }
   async function attachPDF(file) {
     if (!draft || !file) return;
@@ -129,7 +131,7 @@
     if (act==='add-coverage') { readDraft();draft.data.coberturas.push({id:P.uid(),tipo:'cobertura',nome_contratual:'',franquia:{tipo:'percentual_com_minimo'}});renderEditor(); }
     if (act==='refresh-json') { readDraft();$('policyJson').value=JSON.stringify(draft.data,null,2); }
     if (act==='apply-json') { draft.data=P.validate(JSON.parse($('policyJson').value));renderEditor();notify('Cadastro detalhado conferido. Salve a versão para concluir.'); }
-    if (act==='save') { readDraft();const saved=P.saveVersion(registry,draft.data,draft);await persist(saved.registry);draft=null;renderEditor();reconcile();changed();notify('Versão salva neste navegador. Atendimentos anteriores conservam a sua versão. Faça backup para outro dispositivo.'); }
+    if (act==='save') { readDraft();const saved=P.saveVersion(registry,draft.data,draft);await persist(saved.registry);draft=null;renderEditor();notify('Versão salva neste navegador. Atendimentos anteriores conservam a sua versão. Faça backup para outro dispositivo.'); }
     if (act==='backup') download('Backup_privado_apolices.json',registry);
     if (act==='open-pdf') { const p=draft.pdfs[Number(button.dataset.index)], bytes=Uint8Array.from(atob(p.dataUrl.split(',')[1]),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000); }
   }
@@ -159,7 +161,7 @@
           for (const v of incoming.versions) { const existing=merged.versions.find(x=>x.versionId===v.versionId);if (existing && JSON.stringify(existing)!==JSON.stringify(v)) throw Error('Conflito entre versões do backup; restauração cancelada.');if (!existing) merged.versions.push(v); }
           // Existing active versions stay active; restored alternatives are available in history.
           for (const [id,ver] of Object.entries(incoming.active)) if (!merged.active[id]) merged.active[id]=ver;
-          await persist(merged);reconcile();changed();notify('Backup restaurado e PDFs conferidos. Versões ativas existentes e versões dos atendimentos foram preservadas.');
+          await persist(merged);notify('Backup restaurado e PDFs conferidos. Versões ativas existentes e versões dos atendimentos foram preservadas.');
         }
         if (el.id==='policyPdfInput') await attachPDF(el.files?.[0]);
         if (el.id==='policyInsuredChoice') { localMatch=null;P.selectInsured(state(),registry,el.value);changed(); }

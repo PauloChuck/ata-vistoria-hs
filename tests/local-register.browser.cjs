@@ -34,7 +34,7 @@ const result={checks:[],exports:[],errors:[],success:false};
    }));
    assert(layout.every(p=>p.scroll<=p.height+1&&p.scrollWidth<=p.width+1&&!p.bad.length),JSON.stringify(layout));
    assert(layout.every(p=>p.cards.every(c=>c.headers===c.blocks&&c.rows>0)));
-   const local=await page.locator('#reportPreview .report-page').filter({hasText:'1. LOCAL DO SINISTRO'}).innerText();assert(local.includes('CONSULTA DE COOPERADOS'));
+   const local=await page.locator('#reportPreview .report-page').filter({hasText:'1. LOCAL DO SINISTRO'}).innerText();assert(!local.includes('CONSULTA DE COOPERADOS'));assert(local.includes('COOPERADO DE TESTE'));
    const cards=page.locator('#reportPreview .risk-card');for(let i=0;i<await cards.count();i++)await cards.nth(i).screenshot({path:path.join(out,tag+'-preview-'+i+'.png')});
    if(exportFiles){
      const w=page.waitForEvent('download');await action('export-word');await(await w).saveAs(path.join(out,tag+'.docx'));
@@ -67,7 +67,7 @@ const result={checks:[],exports:[],errors:[],success:false};
    await restore(snapshot);await page.locator('#cooperatorSearch').fill('Cooperado de Teste');
    const bird=records.find(r=>r.baseKey==='aurora');await page.locator('[data-add-record-id="'+bird.id+'"]').click();await verify('atividades-ausencias');
    assert.equal(await page.locator('[data-selected-risk-card] .risk-card').count(),2);
-   const birds=await page.locator('[data-selected-risk-card] .risk-card').last().innerText();assert(birds.includes('AVES DE CORTE'));assert(!birds.includes('POCILGA'));assert(birds.includes('N/I'));assert(birds.includes('Não informado'));
+   const birds=await page.locator('[data-selected-risk-card] .risk-card').last().innerText();assert(birds.includes('QUANTIDADE DE AVES'));assert(!birds.includes('POCILGA'));assert(birds.includes('N/I'));assert(birds.includes('Não informado'));
    result.checks.push('Expressly selected different activity has its own capacity heading; N/I, missing values and coordinates preserved');
    for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));assert(await page.locator('[data-selected-risk-card]').evaluate(e=>e.scrollWidth>e.clientWidth));}
    assert.deepEqual(result.errors,[]);result.success=true;

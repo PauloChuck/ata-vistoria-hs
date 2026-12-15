@@ -80,7 +80,7 @@ test('Lar Suínos references remain searchable but never become units',()=>{
 });
 test('automatic association requires matching group, source, activity and validity',()=>{
   const {rows,select,L}=api();
-  for(const [key,activity,group] of [['somave','Aves de Corte','Somave'],['avivar','Aves de Corte','Avivar'],['larSuinos','Suínos','Lar']]){
+  for(const [key,activity,group] of [['jagua','Aves de Corte','Jaguafrangos'],['somave','Aves de Corte','Somave'],['avivar','Aves de Corte','Avivar'],['larSuinos','Suínos','Lar']]){
     const s=fixture.state();s.cooperatorSelection=select(rows(key)[0]);
     const apply=d=>L.associateLocal(s,L.saveVersion(L.emptyRegistry(),d).registry);
     const right=policy(key,activity,group);
@@ -93,4 +93,36 @@ test('automatic association requires matching group, source, activity and validi
     s.fields.lossDate='2001-01-01';assert.equal(apply(right).status,'missing');
     assert.equal(s.fields.insured,'');assert.equal(s.fields.broker,'');assert.equal(s.contract,null);
   }
+});
+
+test('one explicit source supplies both VRs without inferring a property total or an installation',()=>{
+  const {C,select,P,R}=api();
+  const row={municipio:'Município de teste',maximoAves:200,valorBenfeitoria:5234,valorAves:182};
+  const input={A:{nome:'Integrado de teste',inicial:[row],endossos:[{...row,valorAves:400}]}};
+  const [a,b]=C._test.adaptBase('jagua',input,'demo').records;
+  const s=select(a),c=s.composition;
+  assert.equal(s.confirmed.localIdentification,row.municipio);
+  assert.equal(s.confirmed.vrAnimals,'182');
+  assert.equal(s.confirmed.vrBuildings,'5234');
+  assert.equal(s.confirmed.capacity,'200');
+  assert.equal(P.totals(c).scope,'VR do registro selecionado');
+  assert.equal(c.units.length,0);
+  const card=R.html({cooperatorSelection:s});
+  assert.match(card,/VR BENFEITORIAS/);assert.match(card,/VR ANIMAIS/);
+  assert.match(card,/182,00/);assert.doesNotMatch(card,/400,00/);
+  P.add(c,[b]);P.sync(s);
+  assert.equal(P.totals(s.composition).fields.vrAnimals.amount,null);
+  assert.equal(s.confirmed.vrBuildings,'');assert.equal(s.confirmed.vrAnimals,'');
+  const unitId=P.assign(s.composition,[a.id],{kind:'new',label:'Instalação A',applicable:true});
+  P.assign(s.composition,[b.id],{kind:'unit',unitId});P.sync(s);
+  assert.equal(P.totals(s.composition).count,1);
+  assert.equal(s.confirmed.vrAnimals,'182');
+});
+test('unknown VRs, zero and whole-property values stay distinct on selection',()=>{
+  const {select,rows}=api();
+  const r=rows('jagua')[0];
+  const s=select({...r,vrAnimals:'0',vrBuildings:''});
+  assert.equal(s.confirmed.vrAnimals,'0');assert.equal(s.confirmed.vrBuildings,'');
+  const total=select({...r,raw:{...r.raw,totalPropriedade:true}});
+  assert.equal(total.confirmed.vrAnimals,'');assert.equal(total.confirmed.vrBuildings,'');
 });

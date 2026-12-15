@@ -32,7 +32,8 @@ const server=http.createServer((req,res)=>{
   const initial=await backup();initial.cooperatorSelection.composition=null;initial.cooperatorSelection.confirmed=structuredClone(initial.cooperatorSelection.original);
   await page.locator('#backupInput').setInputFiles({name:'legacy.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(initial))});await page.waitForFunction(()=>document.querySelector('#backupInput').value==='');
   const card=page.locator('[data-selected-risk-card]');
-  assert((await card.innerText()).includes('CONSULTA DE COOPERADOS'));
+  assert.equal(await card.locator('.risk-card').getAttribute('aria-label'),'Consulta de cooperados');
+  assert.equal(await card.locator('.risk-card-name').innerText(),'PESSOA SINTÉTICA');
   assert.equal(await page.locator('.cooperator-tools').evaluate(e=>e.open),false);
   await page.locator('.cooperator-tools>summary').click();
   assert.equal(await page.locator('.cooperator-adjustments').evaluate(e=>e.open),false);
