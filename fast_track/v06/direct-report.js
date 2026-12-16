@@ -573,6 +573,6 @@ shownOnPage += slice.length;
 
   window.FastTrackV06Report = {
     ASSETS, esc, attr, money, plainMoney, isValidIsoDate, formatDate, longDate, occurrenceText, inspectionText,
-    effectiveOccurrenceText, effectiveInspectionText, calculate, paginateDamageItems, buildContents, buildHTML
+    effectiveOccurrenceText, effectiveInspectionText, calculate, paginateDamageItems, coverContent, buildContents, buildHTML
   };
 })();

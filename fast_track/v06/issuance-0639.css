@@ -1,0 +1,10 @@
+.capture-zone,.section-selector{border:1px solid #acc7d5;border-radius:12px;background:#f5fbfe;padding:16px;margin:14px 0}
+.capture-zone{border-style:dashed;text-align:center}
+.capture-zone p,.section-selector p{font-size:14px;margin:8px 0 12px}
+.capture-zone:focus-within,#claimantSignaturePreview:focus{outline:3px solid #198dc1;outline-offset:2px}
+#claimantSignaturePreview,.section-selector summary{cursor:pointer}
+.section-selector summary{font-weight:700}
+#reportSections{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:6px}
+.subsection-option{padding-left:1em}
+.report-page .document-list{list-style:decimal outside;padding-left:2em}
+.report-page .document-list li{display:list-item;list-style:decimal outside;padding-left:.25em}

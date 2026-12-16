@@ -13,6 +13,7 @@
   </style>
 <link rel="stylesheet" href="v06/risk-card-0639.css?v=0639.17">
 <link rel="stylesheet" href="v06/signatures-0636.css?v=0636">
+<link rel="stylesheet" href="v06/issuance-0639.css?v=0639.19">
 <link rel="stylesheet" href="v06/policies-0637.css?v=0637">
 <link rel="stylesheet" href="v06/property-0639.css?v=0639">
 <link rel="stylesheet" href="v06/coverage-report-0639.css?v=0639.2">
@@ -35,7 +36,7 @@
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639.18 — Apólices e coberturas por local.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.19 — Ata de vistoria, relatórios e Timesheet.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
@@ -144,6 +145,14 @@
         <div class="opinion-evidence-panel top-gap">
           <h3>4.2 LEVANTAMENTOS DOCUMENTAIS</h3>
           <label class="field required" for="documentaryNarrative">Levantamentos documentais</label><textarea id="documentaryNarrative" data-field rows="5"></textarea>
+          <div id="captureZone" class="capture-zone" tabindex="0" role="group" aria-label="Capturas documentais">
+            <strong>Selecionar, arrastar ou colar imagem</strong>
+            <p>Clique aqui, arraste um arquivo ou utilize Ctrl + V para inserir uma captura de tela.</p>
+            <input type="file" id="captureFiles" accept="image/png,image/jpeg,image/webp" multiple hidden>
+            <button type="button" id="selectCapture" class="btn secondary">Selecionar imagem</button>
+            <button type="button" id="pasteCapture" class="btn primary">Colar imagem</button>
+            <div role="status" id="captureMessage"></div>
+          </div>
           <h4>Imagens e arquivos da seção 4.2</h4>
           <p class="helper">Anexe fotografias, reportagens, laudos técnicos ou outros arquivos utilizados para demonstrar a divulgação do temporal e fundamentar sua causa.</p>
           <input id="causeEvidenceInput" type="file" multiple hidden>
@@ -181,7 +190,7 @@
       <button class="btn secondary" type="button" data-signature-action="crop" data-target="regulator" data-signature-role="regulator" hidden>Ajustar enquadramento</button>
       <button class="btn danger-lite" type="button" data-signature-action="remove" data-target="regulator" data-signature-role="regulator" hidden>Remover assinatura</button>
       <button id="regulatorSignatureConfirm" class="btn primary" type="button" data-signature-action="confirm" data-target="regulator" hidden>Confirmar assinatura para os dados atuais</button></div><button class="btn secondary" type="button" data-action="sign-regulator">Assinar como regulador</button></div>
-          <div class="signature-card"><h3>Assinatura do cooperado/segurado</h3><div class="readonly-data"><strong id="claimantSignatureName">Cooperado não informado</strong><span id="claimantSignatureCpf">CPF não informado</span></div><div id="claimantSignaturePreview" class="signature-preview"><span>Sem assinatura registrada</span></div><div class="signature-actions"><label class="btn secondary file-button"><span id="claimantSignatureUploadLabel">Anexar assinatura</span><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" data-signature-file="claimant"></label>
+          <div class="signature-card"><h3>Assinatura do cooperado/segurado</h3><div class="readonly-data"><strong id="claimantSignatureName">Cooperado não informado</strong><span id="claimantSignatureCpf">CPF não informado</span></div><div id="claimantSignaturePreview" tabindex="0" aria-label="Assinatura do cooperado. Clique e use Ctrl + V para colar." class="signature-preview"><span>Clique aqui e pressione Ctrl + V para colar a assinatura</span></div><div id="pasteSignatureMessage" role="status"></div><div class="signature-actions"><button id="pasteSignature" type="button" class="btn secondary">Colar assinatura</button><label class="btn secondary file-button"><span id="claimantSignatureUploadLabel">Anexar assinatura</span><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" data-signature-file="claimant"></label>
       <button class="btn secondary" type="button" data-signature-action="crop" data-target="claimant" data-signature-role="claimant" hidden>Ajustar enquadramento</button>
       <button class="btn danger-lite" type="button" data-signature-action="remove" data-target="claimant" data-signature-role="claimant" hidden>Remover assinatura</button>
       <button id="claimantSignatureConfirm" class="btn primary" type="button" data-signature-action="confirm" data-target="claimant" hidden>Confirmar assinatura para os dados atuais</button></div><button class="btn secondary" type="button" data-action="sign-claimant">Assinar como cooperado</button></div>
@@ -205,7 +214,14 @@
     <section class="screen" data-step="7">
       <div class="card wide">
         <span class="step-kicker">Etapa 7 de 7</span><h2>Revisão e emissão</h2><div id="reviewAlerts"></div><div id="reviewSummary" class="review-summary"></div>
+        <details class="section-selector"><summary>Tópicos do relatório</summary>
+          <p>Desmarque para ocultar sem apagar os dados. A Ata mantém sua própria estrutura.</p>
+          <div id="reportSections"></div>
+        </details>
+        <p class="helper" id="minutesNotice" hidden>Assinaturas pendentes de confirmação ficam fora da Ata. Confira-as na etapa 6 para incluí-las.</p>
+        <div class="actions"><button class="btn primary" type="button" data-action="minutes-word">GERAR ATA DE VISTORIA</button><button class="btn secondary" type="button" data-action="minutes-pdf">Imprimir / Salvar Ata em PDF</button></div>
         <div class="actions"><button class="btn secondary" type="button" data-action="save-draft">Salvar rascunho</button><button class="btn secondary" type="button" data-action="export-backup">Backup completo</button><label class="btn secondary file-button">Importar backup<input id="backupInput" type="file" accept="application/json,.json"></label><button class="btn primary" type="button" data-action="export-word">Exportar Word (.docx)</button><button class="btn ok" type="button" data-action="export-pdf">Imprimir / Salvar PDF</button><button class="btn primary" type="button" id="billingExportButton">Gerar Excel (.xlsm)</button><button class="btn signed" type="button" data-action="finalize-signed">Concluir versão assinada</button><button class="btn danger-lite" type="button" data-action="new-process">Novo processo</button></div>
+        <p class="helper">Os tempos do Timesheet são estimativas que mudam a cada recálculo. Confira e ajuste os minutos no Excel. Os honorários seguem a faixa do prejuízo apurado.</p>
         <div id="billingFee" class="helper"></div><div id="billingMessage" role="status" aria-live="polite"></div><details id="billingModelPanel"><summary>Modelo Excel de faturamento</summary><p id="billingModelStatus" class="helper"></p><p class="helper">Modelo privado, salvo somente neste navegador. A exportação mantém as abas e as macros. Honorários acima de R$ 200.000,00 ficam a definir.</p><div class="actions"><label class="btn secondary file-button">Anexar modelo de faturamento<input id="billingModelInput" type="file" accept=".xlsm"></label><button id="billingModelDownload" type="button" class="btn secondary" hidden>Baixar modelo salvo</button></div></details><div id="reportPreview" class="report-preview"></div>
         <div class="nav-actions"><button class="btn secondary" type="button" data-go="6">Voltar</button><span></span></div>
       </div>
@@ -220,30 +236,31 @@
 
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 <script src="v06/brand-assets.js?v=0633"></script>
-<script src="v06/direct-report.js?v=0633"></script>
+<script src="v06/issuance-0639.js?v=0639.19"></script>
+<script src="v06/direct-report.js?v=0639.19"></script>
 <script src="v06/inspection-0639.js?v=0639.15"></script>
 <script src="v06/report-refinements-0639.js?v=0639.15"></script>
 <script src="v06/property-0639.js?v=0639.18"></script>
 <script src="v06/property-ui-0639.js?v=0639.17"></script>
 <script src="v06/cooperators-0639.js?v=0639.18"></script>
 <script src="v06/risk-card-0639.js?v=0639.18"></script>
-<script src="v06/signatures-0636.js?v=0636"></script>
+<script src="v06/signatures-0636.js?v=0639.19"></script>
 <script src="v06/presentation-0636.js?v=0636"></script>
 <script src="v06/settlement-0639.js?v=0639.1"></script>
 <script src="v06/report-profile-aurora-0639.js?v=0639.3"></script>
 <script src="v06/policies-0639.js?v=0639.18"></script>
 <script src="v06/policies-ui-0639.js?v=0639.18"></script>
-<script src="v06/direct-layout-0639.js?v=0639.15"></script>
+<script src="v06/direct-layout-0639.js?v=0639.19"></script>
 <script src="v06/direct-word.js?v=0633"></script>
-<script src="v06/direct-word-0639.js?v=0639.17"></script>
+<script src="v06/direct-word-0639.js?v=0639.19"></script>
 <script src="v06/billing-0639.js?v=0639.14"></script>
-<script src="v06/billing-zip-0639.js?v=0639.14"></script>
+<script src="v06/billing-zip-0639.js?v=0639.19"></script>
 <script src="v06/billing-ui-0639.js?v=0639.10"></script>
-<script src="v06/electrical-0639.js?v=0639.15"></script>
-<script src="v06/electrical-ui-0639.js?v=0639.15"></script>
+<script src="v06/electrical-0639.js?v=0639.19"></script>
+<script src="v06/electrical-ui-0639.js?v=0639.19"></script>
 <script src="v06/indemnity-image-0639.js?v=0639.14"></script>
 <script src="v06/term-pdf-0639.js?v=0639.14"></script>
-<script src="v06/electrical-report-0639.js?v=0639.15"></script>
-<script src="v06/direct-app-0639.js?v=0639.16"></script>
+<script src="v06/electrical-report-0639.js?v=0639.19"></script>
+<script src="v06/direct-app-0639.js?v=0639.19"></script>
 </body>
 </html>

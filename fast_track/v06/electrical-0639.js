@@ -22,13 +22,14 @@
   const date = iso => validDate(iso) ? iso.split('-').reverse().join('/') : '';
   const longDate = iso => root.FastTrackV06Report?.longDate?.(iso) || date(iso);
   function defaults() {
-    return {inspectionMode:'remota',propertyDescription:'',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documentsList:DOCUMENTS.join('\n'),documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
+    return {inspectionMode:'remota',propertyDescription:root.FastTrackIssuance?.propertyText || '',technicalConclusion:'',priorClaims:'not_consulted',priorClaimsReference:'',priorClaimsNotes:'',salvage:'',salvageDescription:'',recoveryOpinion:'',inspectionRequestDate:'',lastDocumentDate:'',documentsList:DOCUMENTS.join('\n'),documents:[],utility:{name:'',unit:'',protocol:'',protocolDate:'',occurrenceDate:'',description:'',response:'',declarantName:'',declarantDocument:'',attachments:[]}};
   }
   function ensure(state) {
     state.reportType=isElectrical(state)?TYPE:'contingency';
     state.modelNarratives ||= {};
     const base=defaults(),saved=state.electrical || {};
     state.electrical={...base,...saved,documents:Array.isArray(saved.documents)?saved.documents:[],utility:{...base.utility,...saved.utility,attachments:Array.isArray(saved.utility?.attachments)?saved.utility.attachments:[]}};
+    if(!saved.propertyDescription && !saved.propertyEdited)state.electrical.propertyDescription=base.propertyDescription;
     state.electrical.occurrenceChoice=Object.hasOwn(OCCURRENCES,saved.occurrenceChoice)?saved.occurrenceChoice:'';
     state.electrical.recoveryIndicated=['sim','nao'].includes(saved.recoveryIndicated)?saved.recoveryIndicated:'';
     state.electrical.recoveryOpinionMode=saved.recoveryOpinionMode || (saved.recoveryOpinion?'custom':'default');
@@ -81,7 +82,7 @@
     if(!clean(f.regulatorOpinion) && f.regulatorOpinionMode!=='custom'){f.regulatorOpinion=OPINION;f.regulatorOpinionMode='default';}
   }
   function documentList(state) {
-    return String(state.electrical?.documentsList ?? DOCUMENTS.join('\n')).split(/\r?\n/).map(line=>line.replace(/^\s*\d+[.)]\s*/, '').trim()).filter(Boolean);
+    return String(state.electrical?.documentsList ?? DOCUMENTS.join('\n')).split(/\r?\n/).map(line=>line.replace(/^\s*(?:\d+[.)]\s*|\d+\s+[-–—]\s+)/, '').trim()).filter(Boolean);
   }
   function normalize(state) {
     ensure(state);
@@ -113,7 +114,8 @@
   }
   function documentLabel(doc,state) {
     const meta=doc.metadata || {};
-    return [meta.type,meta.identification || doc.name,meta.issuer && 'Emitente: '+meta.issuer,meta.technician && 'Responsável técnico: '+meta.technician,meta.date && 'Data: '+date(meta.date),meta.receivedDate && 'Recebimento: '+date(meta.receivedDate),meta.version && 'Versão: '+meta.version,meta.used===false?'Versão anterior — preservada':null,(meta.equipmentIds || []).length?'Equipamentos: '+meta.equipmentIds.map(id=>equipmentLabel(state,id)).join('; '):'',meta.notes].filter(clean).join(' — ');
+    const source=state.electrical?.documents?.find(item=>item.id===meta.sourceId);
+    return [meta.type,meta.identification || doc.name,source && 'Documento: '+(source.metadata?.identification || source.name),meta.issuer && 'Emitente: '+meta.issuer,meta.technician && 'Responsável técnico: '+meta.technician,meta.date && 'Data: '+date(meta.date),meta.receivedDate && 'Recebimento: '+date(meta.receivedDate),meta.version && 'Versão: '+meta.version,meta.used===false?'Versão anterior — preservada':null,(meta.equipmentIds || []).length?'Equipamentos: '+meta.equipmentIds.map(id=>equipmentLabel(state,id)).join('; '):'',meta.notes].filter(clean).join(' — ');
   }
   function attachments(state) {
     const e=state.electrical || {};

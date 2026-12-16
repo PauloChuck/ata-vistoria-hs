@@ -13,7 +13,6 @@
   }
 
   const text = (value) => String(value == null ? '' : value);
-  const safeName = (value) => text(value || 'processo').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_+|_+$/g,'') || 'processo';
   const compact = (value) => text(value).replace(/\s+/g,' ').trim();
   const quantityUnit = (item) => [compact(item?.quantity),compact(item?.unit)].filter(Boolean).join(' ');
   const ageValue = (item) => compact(item?.age) ? [compact(item.age),compact(item.ageUnit)].filter(Boolean).join(' ') : '';
@@ -55,7 +54,9 @@
     setTimeout(() => URL.revokeObjectURL(url),60000);
   }
 
-  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filenamePrefix = "Relatorio_Fast_Track",filename = null,stationery = null} = {}) {
+  async function exportDocx(state,{draft = false,compose = null,coverTitle = "RELATÓRIO DE CONTINGÊNCIA",includeCover = true,filename = null,stationery = null,minutes=false} = {}) {
+    const issuance=window.FastTrackIssuance,layout=issuance.outline(state,minutes);
+    if(minutes)coverTitle='ATA DE VISTORIA';
     const d = requireDocx();
     const {
       Document,Packer,Paragraph,TextRun,Table,TableRow,TableCell,WidthType,AlignmentType,
@@ -79,8 +80,9 @@
 
     const f = state.fields || {};
     const aurora=window.FastTrackAuroraReport?.matches(state);
-    const calc = REPORT().calculate(state);
-    const riskCard = window.FastTrackRiskCard?.data(state) || null;
+    const lists=issuance.wordLists(d);
+    const calc = minutes?null:REPORT().calculate(state);
+    const riskCard = !minutes && layout.has('local') && window.FastTrackRiskCard?.data(state);
     const logo = await canvasBytes(REPORT().ASSETS.logo,620,240,{background:'#ffffff'});
     const watermark = await canvasBytes(REPORT().ASSETS.watermark,1000,750);
     const footerMark = await canvasBytes(REPORT().ASSETS.footer,260,190);
@@ -102,16 +104,19 @@
       keepNext:!!opts.keepNext,
       keepLines:!!opts.keepLines,
       indent:opts.indent,
+      numbering:opts.numbering,
       border:opts.border
     });
-    const heading = (value) => new Paragraph({
-      children:[run(value,{font:'Arial Black',size:28,bold:true})],
+    const heading = value => /^\d+\.\d+/.test(value)?subheading(value):new Paragraph({
+      ...(/^\d+\. /.test(value)?lists.heading(0):{}),
+      children:[run(value.replace(/^\d+\. /,''),{font:'Arial Black',size:28,bold:true})],
       spacing:{before:420,after:180,line:360},
       keepNext:true,
       keepLines:true
     });
     const subheading = (value) => new Paragraph({
-      children:[run(value.toUpperCase(),{size:24,bold:true})],
+      ...(/^\d+\.\d+/.test(value)?lists.heading(1):{}),
+      children:[run(value.replace(/^\d+\.\d+\.? /,'').toUpperCase(),{size:24,bold:true})],
       spacing:{before:340,after:140,line:360},
       keepNext:true,
       keepLines:true
@@ -386,125 +391,138 @@
 
     if (compose) {
       if(!includeCover)children.length=0;
-      children.push(...await compose({state,d,para,heading,subheading,narrativeParagraphs,caption,run,tcell,cellFromParagraphs,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline,settlementTable}));
+      children.push(...await compose({state,d,lists,para,heading,subheading,narrativeParagraphs,caption,run,tcell,cellFromParagraphs,riskCardTable,photoSections,canvasBytes,noBorder,horizontalBorder,attachmentOutline,settlementTable}));
     } else {
     // Conteúdo técnico inicial
-    const technical = [heading('1. LOCAL DO SINISTRO'),para('Trata-se de propriedade rural destinada a engorda de animais (matérias-primas) do segurado.')];
-    if (state.map?.dataUrl) {
-      const mapImg = await canvasBytes(state.map.dataUrl,1050,720,{background:'#ffffff'});
-      const scale = Math.min(490/mapImg.width,340/mapImg.height,1);
-      technical.push(
-        new Paragraph({children:[new ImageRun({data:mapImg.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.round(mapImg.width*scale)),height:Math.max(1,Math.round(mapImg.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:80},keepNext:true,keepLines:true}),
-        caption('Localização da propriedade sinistrada.')
-      );
+    const technical = [];
+    if(layout.has('local')) {
+      technical.push(heading('1. LOCAL DO SINISTRO'),...narrativeParagraphs(state.electrical?.propertyDescription ?? issuance.propertyText));
+      if (state.map?.dataUrl) {
+        const mapImg = await canvasBytes(state.map.dataUrl,1050,720,{background:'#ffffff'});
+        const scale = Math.min(490/mapImg.width,340/mapImg.height,1);
+        technical.push(
+          new Paragraph({children:[new ImageRun({data:mapImg.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.round(mapImg.width*scale)),height:Math.max(1,Math.round(mapImg.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:80},keepNext:true,keepLines:true}),
+          caption('Localização da propriedade sinistrada.')
+        );
+      }
+      if (riskCard) technical.push(...riskCardTable(riskCard));
     }
-    if (riskCard) technical.push(...riskCardTable(riskCard));
-    technical.push(heading('2. DESCRIÇÃO DA OCORRÊNCIA'),...narrativeParagraphs(REPORT().effectiveOccurrenceText(state)),heading('3. COBERTURA RECLAMADA'));
+    if(layout.has('occurrence'))technical.push(heading('2. DESCRIÇÃO DA OCORRÊNCIA'),...narrativeParagraphs(window.FastTrackElectrical.isElectrical(state)?f.occurrenceNarrative:REPORT().effectiveOccurrenceText(state)));
+    if(layout.has('coverage')) {
+      technical.push(heading('3. COBERTURA RECLAMADA'));
 
-    const coverageRows=window.FastTrackPolicies.reportRows(state);
-    const coverageBorder=aurora?{...horizontalBorder({bottom:true}),bottom:{style:BorderStyle.SINGLE,color:'000000',size:4}}:horizontalBorder({bottom:true});
-    const coverageCells=(values,header=false,keepNext=header && coverageRows.length>0)=>values.map((value,index)=>tcell(String(value).split('\n'),{
-      width:[40,30,30][index],align:index===0?AlignmentType.LEFT:AlignmentType.CENTER,
-      bold:header,keepNext,border:coverageBorder,
-      size:aurora?24:22,line:360,margins:{top:100,bottom:100,left:80,right:80}
-    }));
-    technical.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,
-      columnWidths:[3628,2722,2722],borders:noBorder,rows:[
-        new TableRow({tableHeader:true,cantSplit:true,children:coverageCells(['Cobertura','Limite de Indenização','Franquia'],true)}),
-        // Anchor the first two entries together as well: some Word-compatible readers
-        // otherwise strand the repeated header and clip the first entry at a page boundary.
-        ...coverageRows.map((row,index)=>new TableRow({cantSplit:true,children:coverageCells(row,false,index===0 && coverageRows.length>1)}))
-      ]}));
+      const coverageRows=window.FastTrackPolicies.reportRows(state);
+      const coverageBorder=aurora?{...horizontalBorder({bottom:true}),bottom:{style:BorderStyle.SINGLE,color:'000000',size:4}}:horizontalBorder({bottom:true});
+      const coverageCells=(values,header=false,keepNext=header && coverageRows.length>0)=>values.map((value,index)=>tcell(String(value).split('\n'),{
+        width:[40,30,30][index],align:index===0?AlignmentType.LEFT:AlignmentType.CENTER,
+        bold:header,keepNext,border:coverageBorder,
+        size:aurora?24:22,line:360,margins:{top:100,bottom:100,left:80,right:80}
+      }));
+      technical.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,
+        columnWidths:[3628,2722,2722],borders:noBorder,rows:[
+          new TableRow({tableHeader:true,cantSplit:true,children:coverageCells(['Cobertura','Limite de Indenização','Franquia'],true)}),
+          // Anchor the first two entries together as well: some Word-compatible readers
+          // otherwise strand the repeated header and clip the first entry at a page boundary.
+          ...coverageRows.map((row,index)=>new TableRow({cantSplit:true,children:coverageCells(row,false,index===0 && coverageRows.length>1)}))
+        ]}));
 
-    technical.push(heading('4. APURAÇÕES DA REGULAÇÃO'),subheading('4.1. LEVANTAMENTOS EM VISTORIA'),...narrativeParagraphs(REPORT().effectiveInspectionText(state)),subheading('RELAÇÃO DE DANOS:'));
-    const damageItems = state.damages || [];
-    if (damageItems.length) {
-      const damageRows = damageItems.map((item) => new TableRow({cantSplit:true,children:[
-        tcell(quantityUnit(item) || '—',{width:20,bold:true,border:noBorder,size:22,margins:{top:75,bottom:75,left:40,right:120}}),
-        tcell(item.description || '',{width:57,align:AlignmentType.LEFT,border:noBorder,size:22,margins:{top:75,bottom:75,left:40,right:120}}),
-        tcell(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{width:23,align:AlignmentType.RIGHT,border:noBorder,size:20,color:MUTED,margins:{top:75,bottom:75,left:40,right:40}})
-      ]}));
-      technical.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[1814,5171,2087],borders:noBorder,rows:damageRows}));
-    } else technical.push(para('Nenhum item cadastrado.',{alignment:AlignmentType.LEFT}));
+    }
+    if(layout.has('investigation'))technical.push(heading('4. APURAÇÕES DA REGULAÇÃO'));
+    if(layout.has('inspection')) {
+      technical.push(subheading('4.1. LEVANTAMENTOS EM VISTORIA'),...narrativeParagraphs(REPORT().effectiveInspectionText(state)),subheading('RELAÇÃO DE DANOS:'));
+      const damageItems = state.damages || [];
+      if (damageItems.length) {
+        const damageRows = damageItems.map((item) => new TableRow({cantSplit:true,children:[
+          tcell(quantityUnit(item) || '—',{width:20,bold:true,border:noBorder,size:22,margins:{top:75,bottom:75,left:40,right:120}}),
+          tcell(item.description || '',{width:57,align:AlignmentType.LEFT,border:noBorder,size:22,margins:{top:75,bottom:75,left:40,right:120}}),
+          tcell(ageValue(item) ? `Idade: ${ageValue(item)}` : 'Idade: não informada',{width:23,align:AlignmentType.RIGHT,border:noBorder,size:20,color:MUTED,margins:{top:75,bottom:75,left:40,right:40}})
+        ]}));
+        technical.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[1814,5171,2087],borders:noBorder,rows:damageRows}));
+      } else technical.push(para('Nenhum item cadastrado.',{alignment:AlignmentType.LEFT}));
+    }
     children.push(...technical);
 
-    children.push(...await photoSections());
+    if (!minutes && layout.has('inspection'))children.push(...await photoSections());
 
-    // Levantamentos documentais e anexos — seção 4.2
-    const documentaryChildren = [subheading('4.2 LEVANTAMENTOS DOCUMENTAIS'),...(compact(f.documentaryNarrative) ? narrativeParagraphs(f.documentaryNarrative) : [])];
-    const evidence = Array.isArray(state.causeEvidence) ? state.causeEvidence : [];
-    if (!evidence.length) {
-      documentaryChildren.push(para('Nenhuma imagem ou arquivo anexado.',{alignment:AlignmentType.LEFT}));
-    } else {
-      for (let index = 0; index < evidence.length; index += 1) {
-        const item = evidence[index] || {};
-        const captionText = item.caption || item.name || 'Anexo';
-        if (isImageEvidence(item) && item.dataUrl) {
-          const image = await canvasBytes(item.dataUrl,1200,900,{background:'#ffffff'});
-          const scale = Math.min(460/image.width,260/image.height,1);
-          const imageCell = new TableCell({
-            width:{size:100,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{top:80,bottom:100,left:80,right:80},
-            children:[
-              new Paragraph({children:[new ImageRun({data:image.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:80}}),
-              caption(`Evidência ${index + 1} — ${captionText}`)
-            ]
-          });
-          documentaryChildren.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:[imageCell]})]}));
-        } else {
-          const details = item.caption ? ` — ${item.caption}` : '';
-          documentaryChildren.push(para([run(`Evidência ${index + 1}: ${item.name || 'Arquivo'}`,{bold:true}),run(` (${item.mime || 'arquivo'})${details}`)],{alignment:AlignmentType.LEFT,keepLines:true}));
+    if(layout.has('evidence')) {
+      // Levantamentos documentais e anexos — seção 4.2
+      const documentaryChildren = [subheading('4.2 LEVANTAMENTOS DOCUMENTAIS'),...(compact(f.documentaryNarrative) ? narrativeParagraphs(f.documentaryNarrative) : [])];
+      const evidence = window.FastTrackIssuance.evidence(Array.isArray(state.causeEvidence)?state.causeEvidence:[]);
+      if (!evidence.length) {
+        documentaryChildren.push(para('Nenhuma imagem ou arquivo anexado.',{alignment:AlignmentType.LEFT}));
+      } else {
+        for (let index = 0; index < evidence.length; index += 1) {
+          const item = evidence[index] || {};
+          const captionText = item.caption || item.name || 'Anexo';
+          if (isImageEvidence(item) && item.dataUrl) {
+            const image = await canvasBytes(item.dataUrl,1200,900,{background:'#ffffff'});
+            const scale = Math.min(460/image.width,260/image.height,1);
+            const imageCell = new TableCell({
+              width:{size:100,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{top:80,bottom:100,left:80,right:80},
+              children:[
+                new Paragraph({children:[new ImageRun({data:image.data,type:'png',outline:attachmentOutline,transformation:{width:Math.max(1,Math.round(image.width*scale)),height:Math.max(1,Math.round(image.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:80}}),
+                caption(`Evidência ${index + 1} — ${captionText}`)
+              ]
+            });
+            documentaryChildren.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:[imageCell]})]}));
+          } else {
+            const details = item.caption ? ` — ${item.caption}` : '';
+            documentaryChildren.push(para([run(`Evidência ${index + 1}: ${item.name || 'Arquivo'}`,{bold:true}),run(` (${item.mime || 'arquivo'})${details}`)],{alignment:AlignmentType.LEFT,keepLines:true}));
+          }
         }
       }
+      children.push(...documentaryChildren);
     }
-    children.push(...documentaryChildren);
-    children.push(heading('5. PARECER DO REGULADOR'),...narrativeParagraphs(f.regulatorOpinion || ''));
+    if(layout.has('opinion'))children.push(heading('5. PARECER DO REGULADOR'),...narrativeParagraphs(f.regulatorOpinion || ''));
 
-    children.push(...settlementTable({title:'6. DEMONSTRATIVO DE INDENIZAÇÃO',introduction:'Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.'}));
+    if(layout.has('settlement'))children.push(...settlementTable({title:'6. DEMONSTRATIVO DE INDENIZAÇÃO',introduction:'Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.'}));
 
     // Encerramento
     const other = window.FastTrackReportRefinements.otherInsuranceText(f);
-    const closing = [
-      heading('7. DECLARAÇÃO DE OUTROS SEGUROS'),
-      para(other),
-      heading('8. CRONOLOGIA')
-    ];
+    const closing = [];
+    if(layout.has('other'))closing.push(heading('7. DECLARAÇÃO DE OUTROS SEGUROS'),para(other));
+    if(layout.has('dates')) {
+      closing.push(heading('8. CRONOLOGIA'));
 
-    const chronologyRows = [
-      ['Data da ocorrência',REPORT().formatDate(f.lossDate)],
-      ['Data do aviso',REPORT().formatDate(f.noticeDate)],
-      ['Data do agendamento da vistoria',REPORT().formatDate(f.scheduleDate)],
-      ['Data da realização da vistoria',REPORT().formatDate(f.inspectionDate)]
-    ].map(([label,date],index) => new TableRow({cantSplit:true,children:[
-      tcell(label,{width:72,keepNext:index<3,align:AlignmentType.LEFT,border:horizontalBorder({top:index === 0,bottom:true}),size:22,margins:{top:90,bottom:90,left:0,right:80}}),
-      tcell(date,{width:28,keepNext:index<3,align:AlignmentType.RIGHT,border:horizontalBorder({top:index === 0,bottom:true}),size:22,margins:{top:90,bottom:90,left:80,right:0}})
-    ]}));
-    closing.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:chronologyRows}));
-    closing.push(
-      heading('9. INFORMAÇÕES COMPLEMENTARES'),
-      para('As orientações não representam o reconhecimento prévio de cobertura do sinistro ora reclamado ou de eventual valor a indenizar, os quais dependem da análise das Condições do Seguro contratado, e da devida análise e manifestação da Companhia Seguradora.'),
-      para(`${f.reportCity || ''}, ${REPORT().longDate(f.reportDate)}.`,{alignment:AlignmentType.RIGHT,before:400,keepNext:true,keepLines:true})
-    );
-
-    const signatureCells = [];
-    for (const role of ['regulator','claimant']) {
-      const dataUrl=window.FastTrackSignatures.get(state,role);
-      const imageChildren=[];
-      if(dataUrl){
-        const sig=await canvasBytes(dataUrl,1800,1400);
-        const scale=Math.min(245.67/sig.width,136.06/sig.height,1);
-        imageChildren.push(new Paragraph({children:[new ImageRun({data:sig.data,type:'png',transformation:{width:Math.max(1,Math.round(sig.width*scale)),height:Math.max(1,Math.round(sig.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:0},keepNext:true,keepLines:true}));
-      }else imageChildren.push(new Paragraph({children:[run('')],spacing:{after:0},keepNext:true}));
-      const frame=new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({height:{value:2041,rule:HeightRule.ATLEAST},cantSplit:true,children:[new TableCell({children:imageChildren,verticalAlign:VerticalAlign.CENTER,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}})]})]});
-      const person=window.FastTrackSignatures.identity(state,role);
-      const label=role==='regulator'?'Assinatura do regulador':'Assinatura do cooperado/segurado';
-      const cellChildren=[frame,
-        new Paragraph({children:[run(label,{size:20})],border:{top:thin},alignment:AlignmentType.CENTER,spacing:{before:80,after:80},keepNext:true,keepLines:true}),
-        para(person.name,{alignment:AlignmentType.CENTER,after:40,line:360,keepNext:true,keepLines:true}),
-        para(person.cpf ? `CPF: ${person.cpf}` : '',{alignment:AlignmentType.CENTER,after:0,line:360,keepLines:true})
-      ];
-      signatureCells.push(new TableCell({children:cellChildren,width:{size:50,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{left:170,right:170}}));
+      const chronologyRows = [
+        ['Data da ocorrência',REPORT().formatDate(f.lossDate)],
+        ['Data do aviso',REPORT().formatDate(f.noticeDate)],
+        ['Data do agendamento da vistoria',REPORT().formatDate(f.scheduleDate)],
+        ['Data da realização da vistoria',REPORT().formatDate(f.inspectionDate)]
+      ].map(([label,date],index) => new TableRow({cantSplit:true,children:[
+        tcell(label,{width:72,keepNext:index<3,align:AlignmentType.LEFT,border:horizontalBorder({top:index === 0,bottom:true}),size:22,margins:{top:90,bottom:90,left:0,right:80}}),
+        tcell(date,{width:28,keepNext:index<3,align:AlignmentType.RIGHT,border:horizontalBorder({top:index === 0,bottom:true}),size:22,margins:{top:90,bottom:90,left:80,right:0}})
+      ]}));
+      closing.push(new Table({width:{size:9072,type:WidthType.DXA},layout:TableLayoutType.FIXED,columnWidths:[6532,2540],borders:noBorder,rows:chronologyRows}));
     }
-    closing.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:signatureCells})]}));
+    if(layout.has('closing')) {
+      closing.push(
+        heading('9. INFORMAÇÕES COMPLEMENTARES'),
+        para('As orientações não representam o reconhecimento prévio de cobertura do sinistro ora reclamado ou de eventual valor a indenizar, os quais dependem da análise das Condições do Seguro contratado, e da devida análise e manifestação da Companhia Seguradora.'),
+        para(`${f.reportCity || ''}, ${REPORT().longDate(f.reportDate)}.`,{alignment:AlignmentType.RIGHT,before:400,keepNext:true,keepLines:true})
+      );
+
+      const signatureCells = [];
+      for (const role of ['regulator','claimant']) {
+        const dataUrl=window.FastTrackSignatures.get(state,role);
+        const imageChildren=[];
+        if(dataUrl){
+          const sig=await canvasBytes(dataUrl,1800,1400);
+          const scale=Math.min(245.67/sig.width,136.06/sig.height,1);
+          imageChildren.push(new Paragraph({children:[new ImageRun({data:sig.data,type:'png',transformation:{width:Math.max(1,Math.round(sig.width*scale)),height:Math.max(1,Math.round(sig.height*scale))}})],alignment:AlignmentType.CENTER,spacing:{after:0},keepNext:true,keepLines:true}));
+        }else imageChildren.push(new Paragraph({children:[run('')],spacing:{after:0},keepNext:true}));
+        const frame=new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({height:{value:2041,rule:HeightRule.ATLEAST},cantSplit:true,children:[new TableCell({children:imageChildren,verticalAlign:VerticalAlign.CENTER,borders:noBorder,margins:{top:0,bottom:0,left:0,right:0}})]})]});
+        const person=window.FastTrackSignatures.identity(state,role);
+        const label=role==='regulator'?'Assinatura do regulador':'Assinatura do cooperado/segurado';
+        const cellChildren=[frame,
+          new Paragraph({children:[run(label,{size:20})],border:{top:thin},alignment:AlignmentType.CENTER,spacing:{before:80,after:80},keepNext:true,keepLines:true}),
+          para(person.name,{alignment:AlignmentType.CENTER,after:40,line:360,keepNext:true,keepLines:true}),
+          para(person.cpf ? `CPF: ${person.cpf}` : '',{alignment:AlignmentType.CENTER,after:0,line:360,keepLines:true})
+        ];
+        signatureCells.push(new TableCell({children:cellChildren,width:{size:50,type:WidthType.PERCENTAGE},verticalAlign:VerticalAlign.TOP,borders:noBorder,margins:{left:170,right:170}}));
+      }
+      closing.push(new Table({width:{size:100,type:WidthType.PERCENTAGE},borders:noBorder,rows:[new TableRow({cantSplit:true,children:signatureCells})]}));
+    }
     children.push(...closing);
 
     }
@@ -520,7 +538,8 @@
       features:{updateFields:true},
       title:coverTitle,
       description:'Relatório gerado pelo aplicativo Fast Track',
-      styles:{default:{document:{run:{font:'Arial',size:22,color:BLACK},paragraph:{spacing:{line:360,after:160}}}}},
+      numbering:stationery?undefined:{config:lists.config},
+      styles:{paragraphStyles:stationery?[]:lists.styles,default:{document:{run:{font:'Arial',size:22,color:BLACK},paragraph:{spacing:{line:360,after:160}}}}},
       sections:[{
         properties:{titlePage:true,page:{size:{width:11906,height:16838},margin:stationery?{top:1417,right:424,bottom:1417,left:1701,header:324,footer:324,gutter:0}:{top:284,right:1134,bottom:284,left:1701,header:57,footer:0,gutter:0}}},
         headers:{default:outputHeader,first:stationery?outputHeader:firstHeader},
@@ -529,7 +548,7 @@
       }]
     });
     const blob = await Packer.toBlob(doc);
-    download(blob,filename || `${filenamePrefix}_${safeName(f.insurerClaim || f.hsClaim || f.claimantName)}.docx`);
+    download(blob,filename || issuance.filename(f,minutes)+'.docx');
   }
 
   window.FastTrackV06Word = {exportDocx};

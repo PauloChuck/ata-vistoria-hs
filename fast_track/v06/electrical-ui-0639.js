@@ -12,7 +12,7 @@
   function mount() {
     const first=document.querySelector('[data-step="1"] .inline-actions');
     first.insertAdjacentHTML('afterend','<label class="field" for="reportType">Tipo de relatório</label><select id="reportType"><option value="contingency">Contingência</option><option value="electrical">Danos Elétricos</option></select>');
-    el('occurrenceNarrativeEditor').insertAdjacentHTML('beforebegin',`<div data-electrical-only>${field('propertyDescription','Descrição da propriedade / local',{area:true})}</div>`);
+    el('occurrenceNarrativeEditor').insertAdjacentHTML('beforebegin',`<div>${field('propertyDescription','Descrição da propriedade / local',{area:true})}</div>`);
     el('occurrenceNarrative').insertAdjacentHTML('beforebegin','<div data-electrical-only class="electrical-occurrence-cards" role="group" aria-label="Relato da ocorrência"><button type="button" data-occurrence-choice="lightning" aria-pressed="false">Descarga atmosférica</button><button type="button" data-occurrence-choice="voltage" aria-pressed="false">Oscilação na rede</button></div>');
     const evidence=el('causeEvidenceList').closest('.opinion-evidence-panel');
     // The narrative remains in its existing editor. Contingency attachments keep their original interface.
@@ -73,22 +73,42 @@
   function documentCard(doc,index) {
     const m=doc.metadata || {},equipment=E.equipment(state());
     const input=(k,label,type='text')=>`<div><label class="field">${label}</label><input data-de-doc="${k}" type="${type}" value="${esc(m[k] || '')}"></div>`;
-    return `<div class="dynamic-card electrical-document" data-document-id="${esc(doc.id)}"><div class="dynamic-head"><strong>${index+1}. ${esc(doc.name)}</strong><div class="small-actions"><button class="small-btn" data-de-action="download-document">Baixar original</button><button class="small-btn" data-de-action="version-document">Anexar nova versão</button><button class="small-btn danger" data-de-action="remove-document">Remover</button></div></div><div class="grid2">${input('type','Tipo do documento')}${input('identification','Identificação')}${input('issuer','Empresa emitente')}${input('technician','Responsável técnico')}${input('date','Data do documento','date')}${input('receivedDate','Data de recebimento','date')}${input('version','Identificação da versão')}</div><label class="signature-checkbox"><input type="checkbox" data-de-doc="used"${m.used!==false?' checked':''}>Utilizar esta versão no corpo do relatório</label><details><summary>Equipamentos relacionados e observações</summary><div class="electrical-links">${equipment.map(x=>`<label class="signature-checkbox"><input type="checkbox" data-de-link="${esc(x.id)}"${(m.equipmentIds || []).includes(x.id)?' checked':''}>${esc(x.description || 'Equipamento sem descrição')}</label>`).join('') || '<p>Nenhum equipamento cadastrado.</p>'}</div><label class="field">Observações / resumo técnico</label><textarea rows="3" data-de-doc="notes">${esc(m.notes || '')}</textarea></details><div class="actions"><button class="small-btn" data-de-action="prepare-pages">Selecionar páginas / imagem para o relatório</button></div><div class="electrical-pages">${(doc.pageCount?Array.from({length:doc.pageCount},(_,i)=>i+1):[]).map(n=>{const p=(doc.pages || []).find(p=>p.number===n);return `<label class="signature-checkbox"><input type="checkbox" data-de-page="${n}"${p?.selected?' checked':''}>Página ${n}</label>${p?.dataUrl?`<details><summary>Prévia da página ${n}</summary><img src="${esc(p.dataUrl)}" alt="Página ${n}" class="electrical-page-preview"></details>`:''}`;}).join('')}</div></div>`;
+    const image=doc.mime?.startsWith('image/');
+    const related=state().electrical.documents.filter(other=>other.id!==doc.id);
+    const tools=`<button class="small-btn" data-de-action="up-document">Subir</button><button class="small-btn" data-de-action="down-document">Descer</button>
+      ${image?'<button class="small-btn" data-de-action="replace-image">Substituir imagem</button>':''}`;
+    const preview=image?`<img class="electrical-page-preview" alt="Imagem documental" src="${esc(doc.dataUrl)}">
+      <label class="field">Laudo ou documento relacionado</label><select data-de-doc="sourceId"><option value="">Sem associação</option>${related.map(d=>`<option value="${esc(d.id)}"${m.sourceId===d.id?' selected':''}>${esc(d.metadata?.identification || d.name)}</option>`).join('')}</select>`:'';
+    return `<div class="dynamic-card electrical-document" data-document-id="${esc(doc.id)}"><div class="dynamic-head"><strong>${index+1}. ${esc(doc.name)}</strong><div class="small-actions">${tools}<button class="small-btn" data-de-action="download-document">Baixar original</button><button class="small-btn" data-de-action="version-document">Anexar nova versão</button><button class="small-btn danger" data-de-action="remove-document">Remover</button></div></div>${preview}<div class="grid2">${input('type','Tipo do documento')}${input('identification','Identificação')}${input('issuer','Empresa emitente')}${input('technician','Responsável técnico')}${input('date','Data do documento','date')}${input('receivedDate','Data de recebimento','date')}${input('version','Identificação da versão')}</div><label class="signature-checkbox"><input type="checkbox" data-de-doc="used"${m.used!==false?' checked':''}>Utilizar esta versão no corpo do relatório</label><details><summary>Equipamentos relacionados e observações</summary><div class="electrical-links">${equipment.map(x=>`<label class="signature-checkbox"><input type="checkbox" data-de-link="${esc(x.id)}"${(m.equipmentIds || []).includes(x.id)?' checked':''}>${esc(x.description || 'Equipamento sem descrição')}</label>`).join('') || '<p>Nenhum equipamento cadastrado.</p>'}</div><label class="field">Observações / resumo técnico</label><textarea rows="3" data-de-doc="notes">${esc(m.notes || '')}</textarea></details><div class="actions"><button class="small-btn" data-de-action="prepare-pages">Selecionar páginas / imagem para o relatório</button></div><div class="electrical-pages">${(doc.pageCount?Array.from({length:doc.pageCount},(_,i)=>i+1):[]).map(n=>{const p=(doc.pages || []).find(p=>p.number===n);return `<label class="signature-checkbox"><input type="checkbox" data-de-page="${n}"${p?.selected?' checked':''}>Página ${n}</label>${p?.dataUrl?`<details><summary>Prévia da página ${n}</summary><img src="${esc(p.dataUrl)}" alt="Página ${n}" class="electrical-page-preview"></details>`:''}`;}).join('')}</div></div>`;
   }
   function renderDocuments(){el('electricalDocumentList').innerHTML=(state().electrical?.documents || []).map(documentCard).join('');}
   function renderProtocols(){el('electricalProtocolList').innerHTML=(state().electrical?.utility?.attachments || []).map(d=>`<div class="electrical-protocol-file" data-document-id="${esc(d.id)}"><span>${esc(d.name)}</span><button class="small-btn" data-de-action="download-protocol">Baixar original</button><button class="small-btn danger" data-de-action="remove-protocol">Remover</button></div>`).join('');}
   function message(text,id='electricalDocumentMessage'){el(id).textContent=text;el(id).className='notice info';}
   async function dataUrl(file) {return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file);});}
-  async function addFiles(files,{protocol=false,versionOf=null}={}) {
+  async function addFiles(files,{protocol=false,versionOf=null,capture=false,replace=null}={}) {
     const current=state(),target=protocol?current.electrical.utility.attachments:current.electrical.documents;
     for(const file of files) {
       const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
       const all=[...current.electrical.documents,...current.electrical.utility.attachments];
-      if(all.some(d=>d.hash===hash)){message('Arquivo idêntico já anexado: '+file.name,protocol?'electricalTermMessage':undefined);continue;}
+      if(all.some(d=>d!==replace && d.hash===hash)){message('Arquivo idêntico já anexado: '+file.name,protocol?'electricalTermMessage':undefined);continue;}
       const original=await dataUrl(file);
       if(state()!==current)return;
       const id=crypto.randomUUID(),previous=versionOf && target.find(d=>d.id===versionOf);
       const doc={id,name:file.name,mime:file.type || 'application/octet-stream',dataUrl:original,hash,pages:[],metadata:{used:true,equipmentIds:[],...(previous?{...previous.metadata,equipmentIds:[...(previous.metadata?.equipmentIds || [])],version:''}:{})},versionGroup:previous?.versionGroup || previous?.id || id,previousVersionId:previous?.id || ''};
+      if((capture || replace) && file.type.startsWith('image/')){
+        const image=new Image();
+        image.src=original;
+        await image.decode();
+        if(state()!==current)return;
+        const selected=replace?.pages?.[0]?.selected ?? true;
+        doc.pageCount=1;
+        doc.pages=[{number:1,selected,dataUrl:original,width:image.naturalWidth,height:image.naturalHeight}];
+        if(replace){
+          if(!target.includes(replace))return;
+          Object.assign(replace,{name:doc.name,mime:doc.mime,dataUrl:original,hash,pageCount:1,pages:doc.pages});
+          continue;
+        }
+      }
       if(previous){previous.metadata ||= {};previous.metadata.used=false;}
       target.push(doc);
     }
@@ -177,6 +197,7 @@
         const utility=n.hasAttribute('data-de-utility'),key=n.getAttribute(utility?'data-de-utility':'data-de-field'),recoveryBefore=s.electrical.recoveryOpinion;
         (utility?s.electrical.utility:s.electrical)[key]=n.value;
         if(utility){if(key==='communicationText')s.electrical.utility.communicationMode='custom';el('electricalTermPreview').hidden=true;renderTermPending();if(['declarantName','declarantDocument'].includes(key))renderTermSignature();api.changed({reportChanged:false});return;}
+        if(key==='propertyDescription')s.electrical.propertyEdited=true;
         if(key==='recoveryOpinion')s.electrical.recoveryOpinionMode='custom';
         E.syncAutomatic(s);
         if(key!=='recoveryOpinion')el('de-recoveryOpinion').value=s.electrical.recoveryOpinion;
@@ -206,6 +227,17 @@
         b.disabled=true;
         if(action.endsWith('-term'))await term(action);
         else if(action==='download-document')download(doc);
+        else if(action==='replace-image'){
+          const [file]=await pickFile();
+          if(file && state()===current){
+            if(!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error('Selecione uma imagem PNG, JPG ou WebP.');
+            await addFiles([file],{replace:doc});
+          }
+        }
+        else if(action==='up-document'||action==='down-document'){
+          const items=current.electrical.documents,from=items.indexOf(doc),to=from+(action==='up-document'?-1:1);
+          if(from>=0 && items[to]){[items[from],items[to]]=[items[to],items[from]];api.changed();renderDocuments();}
+        }
         else if(action==='prepare-pages')await preparePages(doc);
         else if(action==='version-document')await addFiles(await pickFile(),{versionOf:id});
         else if(action==='remove-document'){current.electrical.documents=current.electrical.documents.filter(d=>d.id!==id);api.changed();renderDocuments();}
@@ -215,6 +247,6 @@
     });
     window.addEventListener('afterprint',()=>{printingTerm=false;});
   }
-  window.FastTrackElectricalUI={init,render,equipmentCard,refreshEquipmentLinks:renderDocuments,renderTermPanel,renderTermSignature,get printingTerm(){return printingTerm;},resetPrint:()=>{printingTerm=false;}};
+  window.FastTrackElectricalUI={addCaptures:files=>addFiles(files,{capture:true}),init,render,equipmentCard,refreshEquipmentLinks:renderDocuments,renderTermPanel,renderTermSignature,get printingTerm(){return printingTerm;},resetPrint:()=>{printingTerm=false;}};
 })();
 

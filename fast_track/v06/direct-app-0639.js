@@ -672,6 +672,7 @@
     return {
       id:item.id || uid('evidence'),
       name:String(item.name || 'arquivo'),
+      sourceId:String(item.sourceId || ''),
       mime:String(item.mime || 'application/octet-stream'),
       dataUrl:String(item.dataUrl || ''),
       caption:String(item.caption ?? item.description ?? item.label ?? '')
@@ -679,10 +680,10 @@
   }
 
   async function addCauseEvidence(files) {
-    for (const file of files) {
-      const dataUrl = await fileToDataUrl(file);
-      state.causeEvidence.push(normalizeEvidence({name:file.name,mime:file.type || 'application/octet-stream',dataUrl,caption:''}));
-    }
+    const owner=state;
+    const items=await Promise.all(files.map(async file=>normalizeEvidence({name:file.name,mime:file.type || 'application/octet-stream',dataUrl:await fileToDataUrl(file)})));
+    if(owner!==state)return;
+    state.causeEvidence.push(...items);
     invalidateSignatures();
     renderCauseEvidence();
     requestAnimationFrame(() => {
@@ -699,13 +700,17 @@
     const preview = image
       ? `<img class="cause-evidence-thumb" src="${REPORT().attr(item.dataUrl)}" alt="">`
       : `<div class="cause-evidence-file"><span>${REPORT().esc(extension)}</span><strong>${REPORT().esc(item.name)}</strong><small>${REPORT().esc(item.mime || 'arquivo')}</small></div>`;
-    return `<div class="cause-evidence-card" data-id="${item.id}">
+    const related=state.causeEvidence.filter(d=>d!==item);
+    return `<div class="cause-evidence-card" data-id="${REPORT().attr(item.id)}">
       <div class="dynamic-head"><div><strong>Evidência ${index + 1}</strong><div class="document-name">${REPORT().esc(item.name)}</div></div><div class="small-actions">
         <button type="button" class="small-btn" data-action="view-evidence">Visualizar</button>
+        <button type="button" class="small-btn" data-action="move-evidence-up">Subir</button>
+        <button type="button" class="small-btn" data-action="move-evidence-down">Descer</button>
         <button type="button" class="small-btn" data-action="replace-evidence">Substituir</button>
         <button type="button" class="small-btn danger" data-action="remove-evidence">Remover</button>
       </div></div>
       ${preview}
+      ${image?`<label class="field">Laudo ou documento relacionado</label><select data-evidence-source><option value="">Sem associação</option>${related.map(d=>`<option value="${REPORT().attr(d.id)}"${item.sourceId===d.id?' selected':''}>${REPORT().esc(d.caption || d.name)}</option>`).join('')}</select>`:''}
       <label class="field">Legenda ou breve identificação</label>
       <textarea data-evidence-caption rows="2">${REPORT().esc(item.caption || '')}</textarea>
     </div>`;
@@ -724,9 +729,11 @@
     if (!file) return;
     const item = state.causeEvidence.find((entry) => entry.id === id);
     if (!item) return;
+    const dataUrl=await fileToDataUrl(file);
+    if(!state.causeEvidence.includes(item))return;
     item.name = file.name;
     item.mime = file.type || 'application/octet-stream';
-    item.dataUrl = await fileToDataUrl(file);
+    item.dataUrl = dataUrl;
     invalidateSignatures();
     renderCauseEvidence();
     scheduleSave();
@@ -737,13 +744,15 @@
     if (!item) return;
     const input = card.querySelector('[data-evidence-caption]');
     if (input) item.caption = input.value;
+    item.sourceId=card.querySelector('[data-evidence-source]')?.value || '';
   }
 
   function renderSignatures() {
     for (const role of ['regulator','claimant']) {
       const preview = $(`${role}SignaturePreview`);
       const dataUrl = SIGNATURES().get(state,role);
-      preview.innerHTML = dataUrl ? `<img src="${REPORT().attr(dataUrl)}" alt="Assinatura ${role==='regulator'?'do regulador':'do cooperado/segurado'}">` : '<span>Sem assinatura registrada</span>';
+      const placeholder=role==='claimant'?'Clique aqui e pressione Ctrl + V para colar a assinatura':'Sem assinatura registrada';
+      preview.innerHTML = dataUrl ? `<img src="${REPORT().attr(dataUrl)}" alt="Assinatura ${role==='regulator'?'do regulador':'do cooperado/segurado'}">` : '<span>'+placeholder+'</span>';
     }
     SIGNATURES().render();
     electricalUI().renderTermSignature?.();
@@ -875,7 +884,52 @@
     return [...new Set(errors)];
   }
 
+  function setupCaptureFields() {
+    function bind(zone,button,message,signature) {
+      const active=()=>zone.closest('.screen')?.classList.contains('active');
+      const submit=async input=>{
+        const owner=state,type=state.reportType,person=SIGNATURES().personKey(SIGNATURES().identity(state,'claimant'));
+        message.textContent='';
+        try {
+          const files=input || [await clipboardImage()];
+          if(!active() || state!==owner || type!==state.reportType)return;
+          const images=files.filter(file=>file && /^image\/(png|jpeg|webp)$/i.test(file.type));
+          if(!images.length){message.textContent='Selecione uma imagem ou cole uma captura com Ctrl + V.';return;}
+          if(signature){
+            if(person!==SIGNATURES().personKey(SIGNATURES().identity(state,'claimant')))return;
+            const image=images[0];
+            if(images.length!==1 || image.type==='image/webp'){message.textContent='Cole uma única assinatura PNG ou JPG.';return;}
+            const file=new File([image],'assinatura.'+(image.type==='image/png'?'png':'jpg'),{type:image.type});
+            await SIGNATURES().uploadClaimant(file);
+          }else {
+            const captures=images.map((image,i)=>image.name?image:new File([image],'Captura '+(i+1)+'.'+image.type.slice(6),{type:image.type}));
+            if(ELECTRICAL().isElectrical(owner))await electricalUI().addCaptures(captures);
+            else await addCauseEvidence(captures);
+          }
+        }catch(error){message.textContent=input?error.message:'Clique no campo e pressione Ctrl + V para colar.';}
+      };
+      zone.addEventListener('paste',event=>{
+        if(!active() || event.defaultPrevented || event.target.closest('input,textarea,[contenteditable]'))return;
+        const transfer=event.clipboardData;
+        const files=Array.from(transfer?.files || []).filter(file=>isImage(file.type));
+        if(!files.length)for(const item of transfer?.items || [])if(isImage(item.type))files.push(item.getAsFile());
+        if(!files.length)return;
+        event.preventDefault();submit(files);
+      });
+      button.addEventListener('click',()=>{zone.focus();submit();});
+      if(signature)return;
+      zone.addEventListener('dragover',event=>event.preventDefault());
+      zone.addEventListener('drop',event=>{event.preventDefault();zone.focus();submit([...event.dataTransfer.files]);});
+      $('selectCapture').addEventListener('click',()=>$('captureFiles').click());
+      $('captureFiles').addEventListener('change',event=>{submit([...event.target.files]);event.target.value='';});
+    }
+    bind($('captureZone'),$('pasteCapture'),$('captureMessage'),false);
+    bind($('claimantSignaturePreview'),$('pasteSignature'),$('pasteSignatureMessage'),true);
+  }
+
   function renderReview() {
+    renderSections();
+    $('minutesNotice').hidden=!['regulator','claimant'].some(role=>state.signatureDetails?.[role]?.needsReview);
     syncFieldsFromDom();
     const errors = validationErrors({signed:false});
     $('reviewAlerts').innerHTML = errors.length
@@ -886,7 +940,7 @@
       <div class="summary-tile"><span>Processo</span><strong>${REPORT().esc(resolveCaseId())}</strong></div>
       <div class="summary-tile"><span>Itens de dano</span><strong>${state.damages.length}</strong></div>
       <div class="summary-tile"><span>Fotografias</span><strong>${state.photos.length}</strong></div>
-      <div class="summary-tile"><span>Anexos da seção 4.2</span><strong>${state.causeEvidence.length}</strong></div>
+      <div class="summary-tile"><span>Anexos documentais</span><strong>${ELECTRICAL().isElectrical(state)?state.electrical.documents.length:state.causeEvidence.length}</strong></div>
       <div class="summary-tile"><span>Local consultado</span><strong>${state.cooperatorSelection ? 'Sim' : 'Não'}</strong></div>
       <div class="summary-tile"><span>Total de Prejuízos Reclamados</span><strong>${window.FastTrackSettlement.money(calc.totalClaimed)}</strong></div>
       <div class="summary-tile"><span>Total de Prejuízos Apurados</span><strong>${window.FastTrackSettlement.money(calc.totalAssessed)}</strong></div>
@@ -911,26 +965,53 @@
     status('Versão assinada concluída.','ok');
   }
 
+  const issuance=window.FastTrackIssuance;
+  function renderSections(){
+    const {entries}=issuance.outline(state);
+    $('reportSections').innerHTML=entries.map(({id,label,checked,disabled,number,parent})=>
+      `<label class="signature-checkbox${parent?' subsection-option':''}"><input type="checkbox" data-section="${id}"${checked?' checked':''}${disabled?' disabled':''}>${number?number+'. ':''}${label}</label>`
+    ).join('');
+  }
+  $('reportSections').addEventListener('change',event=>{
+    const key=event.target.dataset.section;
+    if(!key)return;
+    const {entries,model}=issuance.outline(state);
+    const hidden=entries.filter(e=>e.id===key?!event.target.checked:!e.checked).map(e=>e.id);
+    state.hiddenSections={...state.hiddenSections,[model]:hidden};
+    invalidateSignatures();renderReview();scheduleSave();
+    $('reportSections').querySelector('[data-section="'+key+'"]')?.focus();
+  });
+
+  let printingMinutes=false,originalTitle=null;
+  function finishPrint(){
+    if(originalTitle!==null)document.title=originalTitle;
+    originalTitle=null;printingMinutes=false;
+  }
   function preparePrint() {
     if (electricalUI().printingTerm) return true;
     syncFieldsFromDom();
     const error=window.FastTrackPresentation.claimError(state);if(error){$('printHost').innerHTML='';return false;}
-    $('printHost').innerHTML = REPORT().buildHTML(state,{draft:!state.finalizedAt});
+    $('printHost').innerHTML = REPORT().buildHTML(printingMinutes?issuance.minutesState(state):state,{draft:!state.finalizedAt,minutes:printingMinutes});
+    originalTitle??=document.title;
+    document.title=issuance.filename(state.fields,printingMinutes);
     return true;
   }
-
-  function exportPdf() {
+  function exportPdf(minutes=false) {
     electricalUI().resetPrint();
-    if (!preparePrint()) {alert(window.FastTrackPresentation.claimError(state));return;}
-    window.print();
+    printingMinutes=minutes;
+    try{
+      if (!preparePrint()) {finishPrint();alert(window.FastTrackPresentation.claimError(state));return;}
+      window.print();
+    }catch(error){finishPrint();throw error;}
   }
 
-  async function exportWord() {
+  async function exportWord(minutes=false) {
     syncFieldsFromDom();
     try {
       const coverError=window.FastTrackPresentation.claimError(state);if(coverError)throw new Error(coverError);
       if (!window.docx) throw new Error('A biblioteca de geração do Word não foi carregada. Verifique sua conexão e atualize a página.');
-      if (ELECTRICAL().isElectrical(state)) await window.FastTrackElectricalReport.exportWord(state);
+      if(minutes)await window.FastTrackV06Word.exportDocx(issuance.minutesState(state),{minutes:true});
+      else if (ELECTRICAL().isElectrical(state)) await window.FastTrackElectricalReport.exportWord(state);
       else await window.FastTrackV06Word.exportDocx(state, {draft:!state.finalizedAt});
     } catch (error) {
       console.error(error);
@@ -1149,6 +1230,11 @@
     } else if (action==='move-photo-up' || action==='move-photo-down') {
       const card=button.closest('.photo-card');const i=state.photos.findIndex(p=>p.id===card.dataset.id);swap(state.photos,i,action.endsWith('up')?-1:1);invalidateSignatures();renderPhotos();scheduleSave();
     } else if (action==='replace-photo') replacePhoto(button.closest('.photo-card').dataset.id);
+    else if (action==='move-evidence-up' || action==='move-evidence-down') {
+      const id=button.closest('.cause-evidence-card').dataset.id;
+      swap(state.causeEvidence,state.causeEvidence.findIndex(d=>d.id===id),action.endsWith('up')?-1:1);
+      invalidateSignatures();renderCauseEvidence();scheduleSave();
+    }
     else if (action==='remove-evidence') {
       const id=button.closest('.cause-evidence-card').dataset.id;invalidateSignatures();state.causeEvidence=state.causeEvidence.filter(item=>item.id!==id);renderCauseEvidence();scheduleSave();
     } else if (action==='replace-evidence') replaceCauseEvidence(button.closest('.cause-evidence-card').dataset.id);
@@ -1164,6 +1250,8 @@
     else if (action==='finalize-signed') finalizeSigned();
     else if (action==='export-pdf') exportPdf();
     else if (action==='export-word') exportWord();
+    else if(action==='minutes-word')exportWord(true);
+    else if(action==='minutes-pdf')exportPdf(true);
     else if (action==='new-process') newProcess();
   });
 
@@ -1218,7 +1306,7 @@
       const photo=state.photos.find(p=>p.id===photoCard.dataset.id);if(photo) photo.caption=target.value;invalidateSignatures();scheduleSave();
     }
     const evidenceCard=target.closest('.cause-evidence-card');
-    if (evidenceCard && target.matches('[data-evidence-caption]')) {
+    if (evidenceCard && target.matches('[data-evidence-caption],[data-evidence-source]')) {
       syncCauseEvidenceCard(evidenceCard);invalidateSignatures();scheduleSave();
     }
   });
@@ -1274,9 +1362,11 @@
   canvas.addEventListener('pointerup',stopDraw);canvas.addEventListener('pointercancel',stopDraw);canvas.addEventListener('pointerleave',stopDraw);
 
   window.addEventListener('beforeprint',preparePrint);
+  window.addEventListener('afterprint',finishPrint);
   window.addEventListener('pagehide',()=>saveState(false));
 
   async function init() {
+    setupCaptureFields();
     electricalUI().init({
       getState:()=>state,sync:syncFieldsFromDom,
       refreshNarrative:()=>renderNarrativeControl('occurrence',true),
