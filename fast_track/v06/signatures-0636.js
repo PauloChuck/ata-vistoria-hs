@@ -187,5 +187,5 @@
       }catch(error){message(error.message,true);}
     });
   }
-  window.FastTrackSignatures={ensure,set,clear,get,invalidate,identity,personKey,validCpf,normalizeProfile,profileErrors,applyProfile,readImage,cropImage,validateImage:decode,init,render,getProfile:()=>copy(profile)};
+  window.FastTrackSignatures={uploadClaimant:file=>upload(file,'claimant'),ensure,set,clear,get,invalidate,identity,personKey,validCpf,normalizeProfile,profileErrors,applyProfile,readImage,cropImage,validateImage:decode,init,render,getProfile:()=>copy(profile)};
 })();

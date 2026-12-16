@@ -16,7 +16,29 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
   await page.locator('#billingModelInput').setInputFiles(model);await page.waitForFunction(()=>document.querySelector('#billingModelStatus').textContent.includes('Modelo salvo'));
   const s=await backup();s.fields={...s.fields,insurer:'SOMPO SEGUROS S/A',claimantName:'PESSOA DE TESTE EXCEL',insured:'EMPRESA DE TESTE EXCEL',policyNumber:'TEST-EXCEL-001',insurerClaim:'EXCEL-TEST-001',noticeDate:'2026-11-18',scheduleDate:'2026-11-18',inspectionDate:'2026-11-19',reportDate:'2026-11-26'};s.damages=[{id:'billing-test',description:'Material de teste',quantity:'1',unit:'un',age:'1',ageUnit:'anos',claimedTotal:'18000',assessedTotal:'8000'}];await restore(s);
   const before=await backup();const exportFile=async name=>{const w=page.waitForEvent('download');await page.locator('#billingExportButton').click();await(await w).saveAs(path.join(out,name+'.xlsm'));};
-  await exportFile('fixed');const after=await backup();for(const key of ['fields','damages','contract','cooperatorSelection','photos','map','signatures'])assert.deepEqual(after[key],before[key],key);
+  await exportFile('fixed');
+  const audit=await page.evaluate(async data=>{
+    const model=await FastTrackBillingExcel.inspect(Uint8Array.from(atob(data),c=>c.charCodeAt(0)));
+    const read=name=>{
+      const entry=model.entries.get(model.sheets.get(name));
+      if(entry.method!==0)throw Error('Unexpected compression on modified worksheet');
+      const doc=new DOMParser().parseFromString(new TextDecoder().decode(entry.data),'application/xml');
+      return (ref,tag='f')=>doc.querySelector('c[r="'+ref+'"] '+tag)?.textContent ?? '';
+    };
+    const t=read('Timesheet'),fees=read('Honorários Despesas');
+    return {policy:fees('E5','t'),fee:fees('D8').includes("'Produtor APU'!H26"),
+      rows:Array.from({length:9},(_,i)=>[t('B'+(i+11)),t('C'+(i+11))]),
+      totals:['C22','C23','B22','B23','B24','C24','E24'].map(c=>t(c)),
+      stale:['D13','D14','D17','D24','E24','B13','B15'].filter(c=>t(c,'v')!=='')};
+  },fs.readFileSync(path.join(out,'fixed.xlsm')).toString('base64'));
+  assert.equal(audit.policy,s.fields.policyNumber);assert(audit.fee);assert.deepEqual(audit.stale,[]);
+  const intervals=['5,15','10,15','','120,150','','20,30','120,150','60,75','30,40'];
+  audit.rows.forEach(([minutes,hours],i)=>{
+    assert.equal(minutes,intervals[i]?'MROUND(RANDBETWEEN('+intervals[i]+'),5)':'');
+    assert.equal(hours,'IF(B'+(i+11)+'="","",B'+(i+11)+'/60)');
+  });
+  assert.deepEqual(audit.totals,['SUMIFS(C11:C82,H11:H82,"a")','SUMIFS(C11:C82,H11:H82,"t")','C22*60','C23*60','SUM(B11:B20)','SUM(C11:C20)','C24*221']);
+  const after=await backup();for(const key of ['fields','damages','contract','cooperatorSelection','photos','map','signatures'])assert.deepEqual(after[key],before[key],key);
   await page.reload();await page.waitForFunction(()=>document.querySelector('#billingModelStatus').textContent.includes('Modelo salvo'));await step(7);assert.equal((await backup()).fields.claimantName,before.fields.claimantName);assert.match(await page.locator('#billingModelStatus').textContent(),/Modelo salvo/);
   await exportFile('reopened');
   let large=structuredClone(before);large.damages[0].assessedTotal='200000.01';await restore(large);await exportFile('above-limit');assert.match(await page.locator('#billingMessage').innerText(),/a definir/);

@@ -4,8 +4,7 @@
   const REPORT = window.FastTrackV06Report;
   if (!REPORT || typeof REPORT.buildContents !== 'function') return;
 
-  const originalBuildContents = REPORT.buildContents.bind(REPORT);
-  const {ASSETS, esc, attr, money, formatDate, longDate, effectiveOccurrenceText, effectiveInspectionText, calculate} = REPORT;
+  const {ASSETS, esc, attr, money, formatDate, longDate, effectiveOccurrenceText, calculate} = REPORT;
 
   const clean = (value) => String(value == null ? '' : value).trim();
   const quantityUnit = (item) => [clean(item?.quantity), clean(item?.unit)].filter(Boolean).join(' ');
@@ -29,22 +28,25 @@
     </section>`;
   }
 
-  function technicalStartBlocks(state) {
+  function technicalStartBlocks(state,layout,minutes) {
     const f = state.fields || {};
     const map = state.map || {};
-    const card = window.FastTrackRiskCard?.data(state);
+    const card = !minutes && layout.has('local') && window.FastTrackRiskCard?.data(state);
     const local = `
       <div class="doc-section">1. LOCAL DO SINISTRO</div>
-      <p class="doc-text">Trata-se de propriedade rural destinada a engorda de animais (matérias-primas) do segurado.</p>
+      <p class="doc-text">${esc(state.electrical?.propertyDescription ?? window.FastTrackIssuance.propertyText)}</p>
       `;
     const mapBlock = map.dataUrl ? `
       <div class="map-report"><img src="${attr(map.dataUrl)}" style="object-fit:${map.fit || 'contain'};object-position:${Number(map.posX ?? 50)}% ${Number(map.posY ?? 50)}%"></div>
       <p class="doc-caption">Localização da propriedade sinistrada.</p>` : '';
     const occurrence = `
       <div class="doc-section">2. DESCRIÇÃO DA OCORRÊNCIA</div>
-      <p class="doc-text">${esc(effectiveOccurrenceText(state))}</p>`;
-    const coverage = {policy:true,rows:window.FastTrackPolicies.reportRows(state)};
-    return [local,mapBlock,{card},occurrence,coverage];
+      <p class="doc-text">${esc(window.FastTrackElectrical.isElectrical(state)?f.occurrenceNarrative:effectiveOccurrenceText(state))}</p>`;
+    const blocks=[];
+    if(layout.has('local'))blocks.push(local,mapBlock,{card});
+    if(layout.has('occurrence'))blocks.push(occurrence);
+    if(layout.has('coverage'))blocks.push({policy:true,rows:window.FastTrackPolicies.reportRows(state)});
+    return blocks;
   }
 
   function surveyRow(item) {
@@ -308,7 +310,7 @@
   }
 
   function buildCover(state) {
-    const originalCover=originalBuildContents(state)[0] || {html:"",first:true};
+    const originalCover={html:REPORT.coverContent(state),first:true};
     const aurora=window.FastTrackAuroraReport?.matches(state);
     const displayState=aurora?{...state,fields:window.FastTrackAuroraReport.coverFields(state)}:state;
     const cover={...originalCover,html:originalCover.html.replace(/<table class="claim-table">[\s\S]*?<\/table>/,window.FastTrackPresentation.claimHtml(displayState))};
@@ -316,22 +318,19 @@
     return cover;
   }
 
-  function buildContents(state) {
+  function buildContents(state,{minutes=false}={}) {
+    const layout=window.FastTrackIssuance.outline(state,minutes);
     const f = state.fields || {};
     const damages = Array.isArray(state.damages) ? state.damages : [];
     const photos = Array.isArray(state.photos) ? state.photos.filter(photo => photo.dataUrl) : [];
-    const evidence = Array.isArray(state.causeEvidence) ? state.causeEvidence : [];
-    const calc = calculate(state);
-    const originalPages = originalBuildContents(state);
-    const originalCover = originalPages[0] || {html:'', first:true};
+    const evidence = window.FastTrackIssuance.evidence(Array.isArray(state.causeEvidence)?state.causeEvidence:[]);
     const aurora=window.FastTrackAuroraReport?.matches(state);
-    const displayState=aurora?{...state,fields:window.FastTrackAuroraReport.coverFields(state)}:state;
-    const cover={...originalCover,html:originalCover.html.replace(/<table class="claim-table">[\s\S]*?<\/table>/,window.FastTrackPresentation.claimHtml(displayState))};
-    if (aurora) cover.html=cover.html.replace(/<table class="meta-table">[\s\S]*?<\/table>/,window.FastTrackAuroraReport.coverHTML(state));
+    const cover=buildCover(state);
+    if(minutes)cover.html=cover.html.replace('RELATÓRIO DE CONTINGÊNCIA','ATA DE VISTORIA');
     const paginator = createFlowPaginator();
 
     try {
-      for (const block of technicalStartBlocks(state)) {
+      for (const block of technicalStartBlocks(state,layout,minutes)) {
         if (block.policy) {
           const profileClass=aurora?' aurora-coverage':'';
           const header=`<div class="coverage-report-row coverage-report-header${profileClass}" role="row"><div role="columnheader">Cobertura</div><div role="columnheader">Limite de Indenização</div><div role="columnheader">Franquia</div></div>`;
@@ -362,115 +361,125 @@
         }
       }
 
-      const damagePrefix = `<div class="doc-section">4. APURAÇÕES DA REGULAÇÃO</div>
-        <div class="doc-subsection">4.1. LEVANTAMENTOS EM VISTORIA</div>
-        <p class="doc-text">${esc(effectiveInspectionText(state))}</p>
-        <div class="doc-subsection"><u>RELAÇÃO DE DANOS:</u></div>`;
-      const damageContinuation = `<div class="doc-section">4.1. LEVANTAMENTOS EM VISTORIA — CONTINUAÇÃO</div>
-        <div class="doc-subsection"><u>RELAÇÃO DE DANOS:</u></div>`;
-      paginator.addRecordList({
-        prefix:damagePrefix,
-        continuationPrefix:damageContinuation,
-        rows:damages.map(surveyRow),
-        wrapClass:'survey-damage-list'
-      });
-
-      if (photos.length) {
-        const rows=window.FastTrackReportRefinements.photoRows(photos);
-        let offset=0;
-        while (offset<rows.length) {
-          const chunk=count=>`<div class="survey-photo-page">${offset===0 ? '<div class="doc-section">REGISTRO FOTOGRÁFICO</div>' : ''}${rows.slice(offset,offset+count).map(photoRowContent).join('')}</div>`;
-          if (!paginator.fits(chunk(1)) && !paginator.isEmpty()) paginator.newPage();
-          let count=1;
-          while (count<3 && offset+count<rows.length && paginator.fits(chunk(count+1))) count++;
-          paginator.add(chunk(count));
-          offset+=count;
-          if (offset<rows.length) paginator.newPage();
-        }
-      }
-
-      const documentaryRows=[];
-      if (!evidence.length) {
-        documentaryRows.push('<p class="doc-text">Nenhuma imagem ou arquivo anexado.</p>');
-      } else {
-        const indexedEvidence = evidence.map((item,index) => ({item,index}));
-        let offset = 0;
-        while (offset < indexedEvidence.length) {
-          const entry = indexedEvidence[offset];
-          let row;
-          if (isImageEvidence(entry.item) && entry.item.dataUrl) {
-            const group = [entry];
-            const next = indexedEvidence[offset + 1];
-            if (next && isImageEvidence(next.item) && next.item.dataUrl) group.push(next);
-            row = evidenceImageRowContent(group);
-            offset += group.length;
-          } else {
-            row = evidenceFileRowContent(entry);
-            offset += 1;
-          }
-          documentaryRows.push(row);
-        }
-      }
-      const documentaryHeading='<div class="doc-subsection">4.2 LEVANTAMENTOS DOCUMENTAIS</div>';
-      const documentaryContinuation='<div class="doc-subsection">4.2 LEVANTAMENTOS DOCUMENTAIS — CONTINUAÇÃO</div>';
-      if (clean(f.documentaryNarrative)) paginator.addTextSection(documentaryHeading,f.documentaryNarrative,documentaryContinuation);
-      else paginator.add(documentaryHeading,{keepWithNext:documentaryRows[0]});
-      for (const row of documentaryRows) {
-        if (!paginator.fits(row) && !paginator.isEmpty()) {
-          paginator.newPage();
-          paginator.push(documentaryContinuation);
-        }
-        paginator.push(row);
-      }
-
-      paginator.addTextSection('<div class="doc-section">5. PARECER DO REGULADOR</div>',f.regulatorOpinion || '','<div class="doc-section">5. PARECER DO REGULADOR — CONTINUAÇÃO</div>');
-
-      const indemnityPrefix = `<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO</div>
-        <p class="doc-text">Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.</p>
-        ${indemnityHeader}`;
-      const indemnityContinuation = `<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO — CONTINUAÇÃO</div>
-        ${indemnityHeader}`;
-      const indemnityRows = damages.map(item=>indemnityRow(item,state));
-      if (indemnityRows.length) {
+      const investigation='<div class="doc-section">4. APURAÇÕES DA REGULAÇÃO</div>';
+      if(layout.has('inspection')) {
+        const damagePrefix = `${investigation}
+          <div class="doc-subsection">4.1. LEVANTAMENTOS EM VISTORIA</div>
+          <p class="doc-text">${esc(REPORT.effectiveInspectionText(state))}</p>
+          <div class="doc-subsection"><u>RELAÇÃO DE DANOS:</u></div>`;
+        const damageContinuation = `<div class="doc-section">4.1. LEVANTAMENTOS EM VISTORIA — CONTINUAÇÃO</div>
+          <div class="doc-subsection"><u>RELAÇÃO DE DANOS:</u></div>`;
         paginator.addRecordList({
-          prefix:indemnityPrefix,
-          continuationPrefix:indemnityContinuation,
-          rows:indemnityRows.map((row) => row),
-          wrapClass:'indemnity-clean-body'
+          prefix:damagePrefix,
+          continuationPrefix:damageContinuation,
+          rows:damages.map(surveyRow),
+          wrapClass:'survey-damage-list'
         });
-      } else {
-        paginator.add(`<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO</div>
-          <p class="doc-text">Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.</p>
-          <p class="doc-text">Nenhum item cadastrado.</p>`);
-      }
 
-      for (const note of calc.pending || []) paginator.addTextSection('',`Pendência da apuração: ${note}`);
-      const totals = financialSummary(calc);
-      if (!paginator.fits(totals) && !paginator.isEmpty()) {
-        paginator.newPage();
-        paginator.push('<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO — CONTINUAÇÃO</div>');
+        if (!minutes && photos.length) {
+          const rows=window.FastTrackReportRefinements.photoRows(photos);
+          let offset=0;
+          while (offset<rows.length) {
+            const chunk=count=>`<div class="survey-photo-page">${offset===0 ? '<div class="doc-section">REGISTRO FOTOGRÁFICO</div>' : ''}${rows.slice(offset,offset+count).map(photoRowContent).join('')}</div>`;
+            if (!paginator.fits(chunk(1)) && !paginator.isEmpty()) paginator.newPage();
+            let count=1;
+            while (count<3 && offset+count<rows.length && paginator.fits(chunk(count+1))) count++;
+            paginator.add(chunk(count));
+            offset+=count;
+            if (offset<rows.length) paginator.newPage();
+          }
+        }
+
+      } else if(layout.has('investigation'))paginator.add(investigation,{keepWithNext:'<div class="doc-subsection">Levantamentos documentais</div>'});
+      if(layout.has('evidence')) {
+        const documentaryRows=[];
+        if (!evidence.length) {
+          documentaryRows.push('<p class="doc-text">Nenhuma imagem ou arquivo anexado.</p>');
+        } else {
+          const indexedEvidence = evidence.map((item,index) => ({item,index}));
+          let offset = 0;
+          while (offset < indexedEvidence.length) {
+            const entry = indexedEvidence[offset];
+            let row;
+            if (isImageEvidence(entry.item) && entry.item.dataUrl) {
+              const group = [entry];
+              const next = indexedEvidence[offset + 1];
+              if (next && isImageEvidence(next.item) && next.item.dataUrl) group.push(next);
+              row = evidenceImageRowContent(group);
+              offset += group.length;
+            } else {
+              row = evidenceFileRowContent(entry);
+              offset += 1;
+            }
+            documentaryRows.push(row);
+          }
+        }
+        const documentaryHeading='<div class="doc-subsection">4.2 LEVANTAMENTOS DOCUMENTAIS</div>';
+        const documentaryContinuation='<div class="doc-subsection">4.2 LEVANTAMENTOS DOCUMENTAIS — CONTINUAÇÃO</div>';
+        if (clean(f.documentaryNarrative)) paginator.addTextSection(documentaryHeading,f.documentaryNarrative,documentaryContinuation);
+        else paginator.add(documentaryHeading,{keepWithNext:documentaryRows[0]});
+        for (const row of documentaryRows) {
+          if (!paginator.fits(row) && !paginator.isEmpty()) {
+            paginator.newPage();
+            paginator.push(documentaryContinuation);
+          }
+          paginator.push(row);
+        }
+
       }
-      paginator.add(totals);
-      paginator.addAssessmentSummary(f.assessmentSummary);
+      if(layout.has('opinion'))paginator.addTextSection('<div class="doc-section">5. PARECER DO REGULADOR</div>',f.regulatorOpinion || '','<div class="doc-section">5. PARECER DO REGULADOR — CONTINUAÇÃO</div>');
+
+      if(layout.has('settlement')) {
+        const calc=calculate(state);
+        const indemnityPrefix = `<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO</div>
+          <p class="doc-text">Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.</p>
+          ${indemnityHeader}`;
+        const indemnityContinuation = `<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO — CONTINUAÇÃO</div>
+          ${indemnityHeader}`;
+        const indemnityRows = damages.map(item=>indemnityRow(item,state));
+        if (indemnityRows.length) {
+          paginator.addRecordList({
+            prefix:indemnityPrefix,
+            continuationPrefix:indemnityContinuation,
+            rows:indemnityRows.map((row) => row),
+            wrapClass:'indemnity-clean-body'
+          });
+        } else {
+          paginator.add(`<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO</div>
+            <p class="doc-text">Conforme alinhado com a seguradora, fixamos os prejuízos juntamente com o cooperado durante a vistoria de acordo com preços médios de mercado e/ou orçamentos apresentados.</p>
+            <p class="doc-text">Nenhum item cadastrado.</p>`);
+        }
+
+        for (const note of calc.pending || []) paginator.addTextSection('',`Pendência da apuração: ${note}`);
+        const totals = financialSummary(calc);
+        if (!paginator.fits(totals) && !paginator.isEmpty()) {
+          paginator.newPage();
+          paginator.push('<div class="doc-section">6. DEMONSTRATIVO DE INDENIZAÇÃO — CONTINUAÇÃO</div>');
+        }
+        paginator.add(totals);
+        paginator.addAssessmentSummary(f.assessmentSummary);
+      }
 
       const other = esc(window.FastTrackReportRefinements.otherInsuranceText(f));
-      paginator.add(`<div class="doc-section">7. DECLARAÇÃO DE OUTROS SEGUROS</div><p class="doc-text">${other}</p>`);
+      if(layout.has('other'))paginator.add(`<div class="doc-section">7. DECLARAÇÃO DE OUTROS SEGUROS</div><p class="doc-text">${other}</p>`);
       const chronology = `<div class="doc-section">8. CRONOLOGIA</div>${chronologyBlock(f)}`;
-      paginator.add(chronology,{keepWithNext:'<div class="chronology-clean-row"><div>Data</div><div>00/00/0000</div></div>'});
+      if(layout.has('dates'))paginator.add(chronology,{keepWithNext:'<div class="chronology-clean-row"><div>Data</div><div>00/00/0000</div></div>'});
 
-      paginator.add(`<div class="doc-section">9. INFORMAÇÕES COMPLEMENTARES</div><p class="doc-text">As orientações não representam o reconhecimento prévio de cobertura do sinistro ora reclamado ou de eventual valor a indenizar, os quais dependem da análise das Condições do Seguro contratado, e da devida análise e manifestação da Companhia Seguradora.</p>`);
+      if(layout.has('closing')) {
+        paginator.add(`<div class="doc-section">9. INFORMAÇÕES COMPLEMENTARES</div><p class="doc-text">As orientações não representam o reconhecimento prévio de cobertura do sinistro ora reclamado ou de eventual valor a indenizar, os quais dependem da análise das Condições do Seguro contratado, e da devida análise e manifestação da Companhia Seguradora.</p>`);
 
-      const signatureBlock = window.FastTrackPresentation.signatureHtml(state);
-      paginator.add(signatureBlock);
+        const signatureBlock = window.FastTrackPresentation.signatureHtml(state);
+        paginator.add(signatureBlock);
+      }
 
-      return [cover, ...paginator.finish().map((html) => ({html}))];
+      return [cover, ...paginator.finish().filter(Boolean).map(html=>({html:layout.html(html)}))];
     } finally {
       paginator.destroy();
     }
   }
 
-  function buildHTML(state, {draft = false} = {}) {
-    const contents = buildContents(state);
+  function buildHTML(state, {draft = false,minutes=false} = {}) {
+    const contents = buildContents(state,{minutes});
     return contents.map((page,index) => reportPage(page.html,index + 1,contents.length,{first:page.first,draft})).join('');
   }
 

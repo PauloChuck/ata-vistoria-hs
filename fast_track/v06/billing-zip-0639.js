@@ -94,6 +94,35 @@
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return null;
     const t=Date.parse(value+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value?Math.round((t-Date.UTC(1899,11,30))/86400000):null;
   }
+  // A folha de horas é demonstrativa. As únicas entradas da cobrança são as da
+  // aba Honorários Despesas e o prejuízo apurado, inclusive após um recálculo.
+  function timesheet(sheet) {
+    const put=(address,value,formula)=>setCell(sheet,address,value,formula);
+    const minutes={11:[5,15],12:[10,15],14:[120,150],16:[20,30],17:[120,150],18:[60,75],19:[30,40]};
+    for(let row=11;row<=19;row++) {
+      const range=minutes[row];
+      put('B'+row,null,range?'MROUND(RANDBETWEEN('+range.join(',')+'),5)':undefined);
+      put('C'+row,null,'IF(B'+row+'="","",B'+row+'/60)');
+      // D é uma coluna oculta, sem tarifa por atividade no modelo aprovado.
+      put('D'+row,null);
+    }
+    for(const [address,formula] of Object.entries({
+      B22:'C22*60',C22:'SUMIFS(C11:C82,H11:H82,"a")',
+      B23:'C23*60',C23:'SUMIFS(C11:C82,H11:H82,"t")',
+      B24:'SUM(B11:B20)',C24:'SUM(C11:C20)',E24:'C24*221'
+    }))put(address,null,formula);
+    for(const address of ['D22','D23','D24'])put(address,null);
+    put('E8','Tempos estimados • conferir e ajustar antes do uso');
+    put('E25','Horas × R$ 221 • apenas referência');
+    // O modelo salvo pode vir com atividades e subtotais recolhidos.
+    for(const row of nodes(sheet,'row'))if([5,6,13,15,16,22,23].includes(Number(row.getAttribute('r'))))row.removeAttribute('hidden');
+  }
+  async function prepareTemplate(bytes) {
+    const model=await inspect(bytes),path=model.sheets.get('Timesheet');
+    const sheet=parse(decoder.decode(await unpack(model.entries.get(path))));
+    timesheet(sheet);
+    return zipWrite(model.entries,new Map([[path,serialize(sheet)]]));
+  }
   async function generate(bytes,state,settlement) {
     window.FastTrackBilling.validateCase(state,settlement);
     const model=await inspect(bytes),billing=window.FastTrackBilling.calculate(state,model.profile,settlement),f=state.fields,replacements=new Map();
@@ -118,8 +147,11 @@
     formula('Produtor APU','H30',settlement.deductible);formula('Produtor APU','H31',settlement.net);
     const identity=f.insured+' - '+f.claimantName;
     formula('Timesheet','E3',String(f.insurerClaim||f.hsClaim));formula('Timesheet','E4',identity);
-    for(const [cell,key] of [['E5','noticeDate'],['E6','reportDate'],['A11','noticeDate'],['A12','scheduleDate'],['A14','inspectionDate'],['A17','reportDate'],['B29','reportDate']])put('Timesheet',cell,excelDate(f[key]));
+    for(const [cell,key] of [['E5','noticeDate'],['E6','reportDate'],['A11','noticeDate'],['A12','scheduleDate'],['A14','inspectionDate'],['A17','reportDate'],['A18','reportDate'],['A19','reportDate'],['B29','reportDate']])put('Timesheet',cell,excelDate(f[key]));
     put('Honorários Despesas','A3',f.insurer);put('Honorários Despesas','E5',String(f.policyNumber));
+    for(const sheet of ['Adendo','Rel. Final (2)'])if(docs.has(sheet)) {
+      put(sheet,'E11',String(f.policyNumber),"'Honorários Despesas'!E5");
+    }
     formula('Honorários Despesas','E3',String(f.insurerClaim||f.hsClaim));formula('Honorários Despesas','A5',identity);
     put('Honorários Despesas','A29',excelDate(f.inspectionDate));put('Honorários Despesas','C45',f.regulatorName||'');formula('Honorários Despesas','A45',excelDate(f.reportDate));
     const amount=billing.fee??'A definir';
@@ -136,12 +168,11 @@
     const balance=billing.fee==null?'A definir':sum([total,advance==null?null:-advance]);
     formula('Honorários Despesas','D25',subtotal);formula('Honorários Despesas','D38',expenses);
     formula('Honorários Despesas','D40',total);formula('Honorários Despesas','D42',balance);
-    for(const address of ['D24','E24'])formula('Timesheet',address,subtotal);
-    put('Timesheet','E8',billing.reason || 'Honorários fixos conforme faixa do prejuízo apurado.');
+    timesheet(docs.get('Timesheet'));
     for(const [name,d] of docs)replacements.set(model.sheets.get(name),serialize(d));
     let calc=nodes(model.wb,'calcPr')[0];if(!calc){calc=model.wb.createElementNS(NS,'calcPr');model.wb.documentElement.appendChild(calc);}calc.setAttribute('calcMode','auto');calc.setAttribute('fullCalcOnLoad','1');calc.setAttribute('forceFullCalc','1');
     replacements.set('xl/workbook.xml',serialize(model.wb));
     return {blob:zipWrite(model.entries,replacements),billing};
   }
-  window.FastTrackBillingExcel={inspect,generate};
+  window.FastTrackBillingExcel={inspect,generate,prepareTemplate};
 })();

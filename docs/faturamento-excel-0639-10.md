@@ -1,4 +1,4 @@
-# Excel de apuração e faturamento — revisão 0639.10
+# Excel de apuração e faturamento — revisão 0639.19
 
 Na etapa 7, `Gerar Excel (.xlsm)` cria uma cópia do modelo privado usando os dados atuais do atendimento. Não altera o relatório, a apuração, a apólice, as fotos ou as assinaturas.
 
@@ -19,12 +19,14 @@ O modelo, incluindo a tabela comercial, fica no navegador/dispositivo. `Baixar m
 - Ausência de identificação mínima do sinistro ou de valores apurados impede somente a geração do Excel e informa o que falta.
 - `Produtor APU` recebe uma linha consolidada com o total reclamado e o total apurado; o detalhamento dos materiais permanece no relatório do Fast Track.
 - `Indenização` recebe identificação, prejuízo, franquia e líquido do atendimento.
-- `Timesheet` recebe sinistro, segurado/cooperado, datas disponíveis e honorários fixos. Não inventa horas trabalhadas ou datas ausentes.
+- `Timesheet` recebe os identificadores e as datas disponíveis. Em sete atividades, o Excel sugere estimativas de minutos em múltiplos de cinco e as recalcula quando a planilha é recalculada. Confira antes de usar. Para registrar o tempo efetivo, substitua a fórmula pelos minutos verificados. B13 (deslocamento) e B15 (envio da ata) ficam livres para preenchimento manual.
+- As colunas auxiliares classificam as horas administrativas e técnicas. E24 mostra uma referência para os tempos estimados. O valor a pagar vem de `Honorários Despesas` e independe dos minutos.
+- A apólice do atendimento preenche E5 de `Honorários Despesas`. As referências de apólice em `Adendo` e `Rel. Final (2)` acompanham essa célula quando as abas estão presentes.
 - `Honorários Despesas` recebe seguradora, apólice, identificação, datas, regulador e honorários. Despesas e adiantamentos já preenchidos no modelo são preservados; fórmulas não avaliáveis são recalculadas pelo Excel, sem resultados inventados.
 
 ## Preservação do modelo
 
-O exportador altera células mapeadas, caches de resultados e a solicitação de recálculo. Preserva as abas, inclusive ocultas, estilos, imagens, áreas de impressão e o projeto VBA. Não executa macros. O modelo privado preparado tem 13 abas, sendo nove ocultas; sua preparação remove os dados do caso anterior, o cálculo por hora e as datas/minutos aleatórios.
+O exportador atualiza as células mapeadas e solicita o recálculo. Mantém as 13 abas, nove delas ocultas, as colunas auxiliares, os estilos, as imagens, as áreas de impressão e o projeto VBA. Não executa macros. As linhas de datas, atividades e subtotais do Timesheet ficam visíveis. O gerador também aplica as fórmulas de tempo ao exportar com o modelo privado anterior já salvo no navegador.
 
 Fórmulas e vínculos legados não relacionados ao faturamento permanecem no modelo. A exportação não corrige referências externas antigas. O Excel pode recalcular fórmulas quando houver edição; a validação visual em Modo de Exibição Protegido não comprova execução de macros.
 
