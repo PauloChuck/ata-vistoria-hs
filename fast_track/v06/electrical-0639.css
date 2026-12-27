@@ -19,3 +19,12 @@
 .utility-term-page .term-logo{position:absolute;right:14mm;top:8mm;width:60mm;height:13mm;object-fit:contain}
 .utility-term-page .term-footer{position:absolute;bottom:13mm;right:7.5mm;font:10pt Arial,sans-serif;color:#0563c1}
 .utility-term-page .term-page-number{position:absolute;bottom:7mm;right:7.5mm;font:8pt Arial,sans-serif;color:#111}
+
+.electrical-cause .helper{margin:6px 0 10px}
+#documentaryCustom .small-btn{margin:0 8px 8px 0}
+.electrical-list-editor{position:relative}
+.electrical-list-editor textarea,#documentNumbers{padding:12px 13px 12px 3em;line-height:1.45;white-space:pre-wrap;overflow-wrap:break-word;scrollbar-gutter:stable}
+.electrical-list-editor textarea{display:block}
+#documentNumbers{position:absolute;inset:0;pointer-events:none;border:1px solid transparent;overflow:hidden;color:transparent}
+#documentNumbers div{position:relative;min-height:1.45em}
+#documentNumbers div::before{content:attr(data-number);position:absolute;right:calc(100% + .6em);color:#425e70;font-variant-numeric:tabular-nums}

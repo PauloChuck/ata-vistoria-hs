@@ -27,10 +27,11 @@
     'otherInsuranceDetails','otherInsuranceStatement','bankName','bankAgency','bankAccount','noticeDate','scheduleDate',
     'reportCity','reportDate','regulatorName','regulatorCpf'
   ];
+  const bankFields = ['bankName','bankAgency','bankAccount'];
   const requiredBasic = [
     'insurer','insured','claimantName','claimantCpf','riskAddress','policyNumber',
     'broker','lossDate','coverageName','inspectionDate','occurrenceNarrative','inspectionNarrative','documentaryNarrative','regulatorOpinion','otherInsurance',
-    'bankName','bankAgency','bankAccount','noticeDate','scheduleDate','reportCity','reportDate',
+    ...bankFields,'noticeDate','scheduleDate','reportCity','reportDate',
     'regulatorName','regulatorCpf'
   ];
 
@@ -329,6 +330,7 @@
     });
     ELECTRICAL().syncAutomatic(state);
     window.FastTrackReportRefinements.syncOtherInsurance(state.fields);
+    if(ELECTRICAL().isElectrical(state) && document.activeElement!==$('regulatorOpinion'))$('regulatorOpinion').value=state.fields.regulatorOpinion ?? '';
     for(const id of ['occurrenceNarrative','otherInsuranceStatement'])if($(id) && document.activeElement!==$(id))$(id).value=state.fields[id] ?? '';
     if($('de-recoveryOpinion') && document.activeElement!==$('de-recoveryOpinion'))$('de-recoveryOpinion').value=state.electrical.recoveryOpinion;
   }
@@ -850,6 +852,7 @@
     const coverError=window.FastTrackPresentation.claimError(state);if(coverError)errors.push(coverError);
     if (!f.insurerClaim && !f.hsClaim) errors.push('Informe o número da seguradora ou o número Horizon Servitas.');
     requiredBasic.forEach((id) => {
+      if (ELECTRICAL().isElectrical(state) && bankFields.includes(id)) return;
       if (!String(f[id] ?? '').trim()) {
         const label = document.querySelector(`label[for="${id}"]`)?.textContent?.replace(' *','') || id;
         errors.push(`Preencha: ${label}.`);
@@ -1052,7 +1055,7 @@
     fields.assessmentSummary = String(incomingFields.assessmentSummary ?? '');
     if (ELECTRICAL().isElectrical(data)) {
       const defaults = ELECTRICAL().newNarratives(fields,data.electrical);
-      for (const key of Object.keys(defaults)) if (!hasOwn(incomingFields,key)) fields[key]=defaults[key];
+      for (const key of Object.keys(defaults)) if (!hasOwn(incomingFields,key)) fields[key]=incomingFields[key+'Mode']==='custom'?'':defaults[key];
       if (hasOwn(incomingFields,'inspectionNarrative') && incomingFields.inspectionNarrativeMode!=='default') {
         fields.inspectionNarrativeMode='custom';
         fields.inspectionNarrativeDate=incomingFields.inspectionNarrativeDate ?? fields.inspectionDate;

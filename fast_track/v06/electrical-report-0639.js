@@ -17,7 +17,7 @@
       section('4.1 LEVANTAMENTOS EM VISTORIA',f.inspectionNarrative),
       {kind:'equipment',title:'RELAÇÃO DOS EQUIPAMENTOS E DANOS',items:damage},
       {kind:'photos'},
-      section('4.2 LEVANTAMENTOS DOCUMENTAIS',f.documentaryNarrative),
+      section('4.2 LEVANTAMENTOS DOCUMENTAIS',E.documentaryForReport(state)),
       ...(e.technicalConclusion?[section('Conclusão apresentada pela assistência técnica',e.technicalConclusion)]:[])
     ];
     for(const doc of documents) {
@@ -28,7 +28,7 @@
       }
     }
     result.push(
-      section('5. PARECER DO REGULADOR',f.regulatorOpinion),
+      section('5. PARECER DO REGULADOR',E.opinionText(f)),
       {kind:'settlement',title:'6. DEMONSTRATIVO DOS PREJUÍZOS'},
       section('7. SINISTROS ANTERIORES',E.priorText(e)),
       section('8. SALVADOS',E.salvageText(e)),

@@ -56,7 +56,7 @@
     if (localMatch && (localMatch.selection!==s.cooperatorSelection || localMatch.lossDate!==s.fields.lossDate || localMatch.lossTime!==s.fields.lossTime)) { localMatch=null;force=true; }
     const match=localMatch?.result;
     const selectedKey=c?P.insuredKey(c.data):s.policyInsuredKey || '';
-    const key=JSON.stringify([s.caseUid,c,selectedKey,registry.active,s.cooperatorSelection?.confirmed,s.fields.lossDate,s.fields.lossTime]);
+    const key=JSON.stringify([s.caseUid,s.reportType,c,selectedKey,registry.active,s.cooperatorSelection?.confirmed,s.fields.lossDate,s.fields.lossTime]);
     if (!force && key===caseRenderKey) return;caseRenderKey=key;
     const people=P.insureds(registry),choices=selectedKey?P.forInsured(registry,selectedKey):all;
     if(c&&!people.some(p=>p.key===selectedKey))people.push({key:selectedKey,name:c.data.operacao.segurado_razao_social,group:c.data.operacao.empresa_grupo_exibicao});
@@ -82,7 +82,7 @@
     $('policyCase').innerHTML=`<h3>Contrato do atendimento</h3><p class="notice info">${esc(msg)}</p>
       <label class="field" for="policyInsuredChoice">Segurado / empresa</label><select id="policyInsuredChoice">${option('','Todos os segurados — escolher diretamente a apólice',selectedKey)}${people.map(p=>option(p.key,[p.name,p.group].filter(Boolean).join(' · '),selectedKey)).join('')}</select>
       <label class="field" for="policyChoice">Apólice</label><select id="policyChoice">${option('','Selecione uma apólice',selectedVersion)}${choiceHTML}${c&&![...choices,...suggested].some(v=>v.versionId===c.versionId)?option(c.versionId,`${contractLabel(c)} — versão preservada neste atendimento`,c.versionId):''}</select>
-      ${c?`<h4>Cobertura reclamada</h4><div id="policyCoverageChoices">${c.data.coberturas.map(cov=>`<label class="policy-check"><input type="checkbox" data-policy-coverage="${esc(cov.id)}"${c.coverageIds.includes(cov.id)?' checked':''}>${esc(cov.nome_sugerido_seletor || cov.nome_contratual)}</label>`).join('')}</div>${c.data.sublimites.length?`<h4>Sublimites reclamados (opcional)</h4><div id="policySublimitChoices">${c.data.sublimites.map(sub=>`<label class="policy-check"><input type="checkbox" data-policy-sublimit="${esc(sub.id)}"${(c.sublimitIds || []).includes(sub.id)?' checked':''}>${esc(P.displayName(sub))}</label>`).join('')}</div>`:''}${field('policyCause','Causa do dano — informada pelo regulador',c.cause)}<details><summary>Coberturas que irão para o relatório</summary>${reportHTML(s)}</details>`:''}`;
+      ${c?`<h4>Cobertura reclamada</h4><div id="policyCoverageChoices">${c.data.coberturas.map(cov=>`<label class="policy-check"><input type="checkbox" data-policy-coverage="${esc(cov.id)}"${c.coverageIds.includes(cov.id)?' checked':''}>${esc(cov.nome_sugerido_seletor || cov.nome_contratual)}</label>`).join('')}</div>${c.data.sublimites.length?`<h4>Sublimites reclamados (opcional)</h4><div id="policySublimitChoices">${c.data.sublimites.map(sub=>`<label class="policy-check"><input type="checkbox" data-policy-sublimit="${esc(sub.id)}"${(c.sublimitIds || []).includes(sub.id)?' checked':''}>${esc(P.displayName(sub))}</label>`).join('')}</div>`:''}${window.FastTrackElectrical?.isElectrical(s)?'':field('policyCause','Causa do dano — informada pelo regulador',c.cause)}<details><summary>Coberturas que irão para o relatório</summary>${reportHTML(s)}</details>`:''}`;
     $('policyCoverageSummary').innerHTML=reportHTML(s);
     for (const d of document.querySelectorAll('#policyCase details')) if (opened.includes(d.querySelector('summary')?.textContent)) d.open=true;
   }

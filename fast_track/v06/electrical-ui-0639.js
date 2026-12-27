@@ -14,13 +14,31 @@
     first.insertAdjacentHTML('afterend','<label class="field" for="reportType">Tipo de relatório</label><select id="reportType"><option value="contingency">Contingência</option><option value="electrical">Danos Elétricos</option></select>');
     el('occurrenceNarrativeEditor').insertAdjacentHTML('beforebegin',`<div>${field('propertyDescription','Descrição da propriedade / local',{area:true})}</div>`);
     el('occurrenceNarrative').insertAdjacentHTML('beforebegin','<div data-electrical-only class="electrical-occurrence-cards" role="group" aria-label="Relato da ocorrência"><button type="button" data-occurrence-choice="lightning" aria-pressed="false">Descarga atmosférica</button><button type="button" data-occurrence-choice="voltage" aria-pressed="false">Oscilação na rede</button></div>');
+    el('documentaryNarrative').previousElementSibling.insertAdjacentHTML('beforebegin',`
+      <div data-electrical-only class="electrical-cause">
+        <label class="field" for="de-technicalCause">Causa do sinistro conforme laudo técnico</label>
+        <input id="de-technicalCause" type="text" list="technicalCauses" autocomplete="off" placeholder="Selecione ou digite a causa indicada no laudo" aria-describedby="causeHelp">
+        <datalist id="technicalCauses"></datalist>
+        <p id="causeHelp" class="helper">As sugestões indicam a rede da concessionária. Para outra origem, transcreva a causa completa.</p>
+        <div id="documentaryCustom" hidden>
+          <button id="restoreDocumentary" type="button" class="small-btn">Restaurar texto automático</button>
+          <span class="helper">A edição manual está preservada.</span>
+        </div>
+      </div>`);
     const evidence=el('causeEvidenceList').closest('.opinion-evidence-panel');
     // The narrative remains in its existing editor. Contingency attachments keep their original interface.
     for(const node of [...evidence.children].filter(n=>n.tagName==='H4'||n.classList.contains('helper')||n.id==='causeEvidenceInput'||n.id==='causeEvidenceList'||n.tagName==='BUTTON'))node.setAttribute('data-contingency-only','');
-    evidence.insertAdjacentHTML('beforeend',`<div data-electrical-only><p class="helper">Texto padrão editável; não representa leitura automática dos laudos.</p>${field('technicalConclusion','Conclusão apresentada pela assistência técnica',{area:true})}<h4>Documentos técnicos e evidências</h4><p class="helper">Guarde os originais e selecione as páginas que entrarão no relatório. Anexos não acrescentam itens ou valores à apuração.</p><label class="btn secondary file-button">Anexar laudo, orçamento, nota ou evidência<input id="electricalDocumentInput" type="file" multiple></label><div id="electricalDocumentMessage" role="status"></div><div id="electricalDocumentList"></div></div>`);
+    evidence.insertAdjacentHTML('beforeend',`<div data-electrical-only>${field('technicalConclusion','Conclusão apresentada pela assistência técnica',{area:true})}<h4>Documentos técnicos e evidências</h4><p class="helper">Guarde os originais e selecione as páginas que entrarão no relatório. Anexos não acrescentam itens ou valores à apuração.</p><label class="btn secondary file-button">Anexar laudo, orçamento, nota ou evidência<input id="electricalDocumentInput" type="file" multiple></label><div id="electricalDocumentMessage" role="status"></div><div id="electricalDocumentList"></div></div>`);
     document.querySelector('[data-step="5"] h3').insertAdjacentHTML('beforebegin',`<div data-electrical-only><h3>Sinistros anteriores</h3>${field('priorClaims','Consulta de sinistros anteriores',{options:[['not_consulted','Não consultado'],['not_found','Não localizado na fonte consultada'],['found','Localizado']]})}<details><summary>Referência e observações</summary>${field('priorClaimsReference','Fonte / referência consultada')}${field('priorClaimsNotes','Observações',{area:true})}</details><h3>Salvados</h3>${field('salvage','Existem salvados?',{options:[['','Selecione'],['sim','Sim'],['nao','Não']]})}<div id="electricalSalvageDescription">${field('salvageDescription','Descrição dos salvados',{area:true})}</div><h3>Ressarcimento</h3>${field('recoveryIndicated','Indicar verificação de ressarcimento?',{options:[['','Selecione'],['sim','Sim'],['nao','Não']]})}${field('recoveryOpinion','Manifestação do regulador sobre eventual encaminhamento à seguradora',{area:true})}</div>`);
-    el('regulatorOpinion').insertAdjacentHTML('afterend','<div data-electrical-only><h3>Documentos anexos ao processo</h3>'+field('documentsList','Lista de documentos do tópico 12',{area:true})+'<p class="helper">Um documento por linha. Ajuste a lista conforme o processo, incluindo documentos encaminhados fora do aplicativo.</p></div>');
-    el('de-documentsList').rows=8;
+    el('regulatorOpinion').insertAdjacentHTML('afterend','<div data-electrical-only><h3>Documentos anexos ao processo</h3>'+field('documentsList','Documentos anexos',{area:true})+'<p class="helper">Um documento por linha. Ajuste a lista conforme o processo, incluindo documentos encaminhados fora do aplicativo.</p></div>');
+    const documents=el('de-documentsList');
+    documents.rows=8;
+    const editor=document.createElement('div');
+    editor.className='electrical-list-editor';
+    documents.before(editor);
+    editor.append(documents);
+    editor.insertAdjacentHTML('beforeend','<div id="documentNumbers" aria-hidden="true"></div>');
+    documents.addEventListener('scroll',()=>{el('documentNumbers').scrollTop=documents.scrollTop;});
     el('de-recoveryOpinion').insertAdjacentHTML('afterend','<p class="helper" id="electricalRecoveryHint">A menção ao formulário é incluída no texto automático quando os dados do termo estão completos. O texto pode ser ajustado livremente.</p>');
     el('chronologyWarning').insertAdjacentHTML('beforebegin',`<div data-electrical-only class="grid2">${field('inspectionRequestDate','Data da solicitação da vistoria',{type:'date'})}${field('lastDocumentDate','Data do recebimento do último documento',{type:'date'})}</div>`);
     el('billingExportButton').insertAdjacentHTML('afterend','<button type="button" class="btn secondary" data-electrical-only data-de-action="open-term">Termo à concessionária</button>');
@@ -50,13 +68,60 @@
     el('reportPreview').insertAdjacentHTML('beforebegin',termPanel);
     document.querySelector('[data-step="4"] .helper').textContent='Até seis fotografias por página, em duas colunas, conforme o espaço disponível. Cada fotografia deve possuir legenda.';
   }
+  // Reorder explicit prefixes only after a user edit. Leave old backups untouched on load.
+  function renumberEditedList(editor){
+    let offset=0,number=0;
+    for(const line of editor.value.split('\n')){
+      if(line.trim())number++;
+      let length=line.length;
+      if(E.hasDocumentNumber(line)){
+        const [,indent,prefix]=line.match(/^(\s*)(\d+)/);
+        if(prefix!==String(number)){
+          const start=offset+indent.length;
+          editor.setRangeText(String(number),start,start+prefix.length,'preserve');
+          length+=String(number).length-prefix.length;
+        }
+      }
+      offset+=length+1;
+    }
+  }
+  function renderNumbers(){
+    const editor=el('de-documentsList'),gutter=el('documentNumbers');
+    let number=0;
+    // Mirror wrapping without changing the textarea value, cursor or backup.
+    const rows=editor.value.split('\n').map(line=>{
+      const row=document.createElement('div');
+      row.textContent=line || ' ';
+      if(line.trim()){
+        number++;
+        if(!E.hasDocumentNumber(line))row.dataset.number=number+'.';
+      }
+      return row;
+    });
+    gutter.replaceChildren(...rows);
+    gutter.scrollTop=editor.scrollTop;
+  }
+  function renderCause(){
+    const s=state();
+    el('de-technicalCause').value=s.electrical.technicalCause || '';
+    el('documentaryCustom').hidden=s.fields.documentaryNarrativeMode!=='custom';
+    // An existing general cause can be selected explicitly, never treated as a finding by itself.
+    const previous=String(s.contract?.cause || '').trim();
+    const choices=[...E.CAUSES];
+    if(previous && !choices.some(v=>v.toLowerCase()===previous.toLowerCase()))choices.unshift(previous);
+    el('technicalCauses').replaceChildren(...choices.map(c=>new Option('',c)));
+  }
   function render() {
     const s=E.ensure(state()),active=E.isElectrical(s);
     el('reportType').value=s.reportType;
+    const bankTemplate=el('bankFieldsTemplate');
+    if(active)el('bankFields')?.remove();
+    else if(!el('bankFields'))bankTemplate.after(bankTemplate.content.cloneNode(true));
     renderChoices();
     document.querySelectorAll('[data-electrical-only]').forEach(n=>n.hidden=!active);
     document.querySelectorAll('[data-contingency-only]').forEach(n=>n.hidden=active);
     for(const attr of ['data-de-field','data-de-utility'])document.querySelectorAll('['+attr+']').forEach(n=>{const data=attr==='data-de-utility'?s.electrical.utility:s.electrical;if(document.activeElement!==n)n.value=data[n.getAttribute(attr)] ?? '';});
+    if(active){renderCause();renderNumbers();}
     el('electricalSalvageDescription').hidden=s.electrical.salvage!=='sim';
     el('electricalTermPreview').hidden=true;
     renderDocuments();renderProtocols();renderTermPanel();
@@ -187,6 +252,21 @@
       const replace=s.fields.occurrenceNarrativeMode!=='custom' || window.confirm('Substituir o relato editado pelo texto desta opção?');
       if(replace && E.chooseOccurrence(s,choice,{replace:true})){el('occurrenceNarrative').value=s.fields.occurrenceNarrative;api.refreshNarrative();renderChoices();api.changed();}
     }));
+    const updateCause=restore=>{
+      const s=state();
+      if(!E.isElectrical(s))return;
+      E.setTechnicalCause(s,el('de-technicalCause').value,{restore});
+      el('documentaryNarrative').value=s.fields.documentaryNarrative;
+      el('documentaryCustom').hidden=s.fields.documentaryNarrativeMode!=='custom';
+      api.changed();
+    };
+    el('de-technicalCause').addEventListener('input',()=>updateCause(false));
+    el('restoreDocumentary').addEventListener('click',()=>updateCause(true));
+    el('documentaryNarrative').addEventListener('input',()=>{
+      if(!E.isElectrical(state()))return;
+      state().fields.documentaryNarrativeMode='custom';
+      el('documentaryCustom').hidden=false;
+    });
     el('regulatorOpinion').addEventListener('input',()=>{if(E.isElectrical(state()))state().fields.regulatorOpinionMode='custom';});
     el('reportType').addEventListener('change',()=>api.switchType(el('reportType').value));
     el('electricalDocumentInput').addEventListener('change',async event=>{try{await addFiles([...event.target.files]);}catch(e){message(e.message);}finally{event.target.value='';}});
@@ -195,8 +275,10 @@
       const n=event.target,s=state();
       if(n.matches('[data-de-field],[data-de-utility]')) {
         const utility=n.hasAttribute('data-de-utility'),key=n.getAttribute(utility?'data-de-utility':'data-de-field'),recoveryBefore=s.electrical.recoveryOpinion;
+        if(key==='documentsList' && !event.isComposing)renumberEditedList(n);
         (utility?s.electrical.utility:s.electrical)[key]=n.value;
         if(utility){if(key==='communicationText')s.electrical.utility.communicationMode='custom';el('electricalTermPreview').hidden=true;renderTermPending();if(['declarantName','declarantDocument'].includes(key))renderTermSignature();api.changed({reportChanged:false});return;}
+        if(key==='documentsList'){s.electrical.documentsListMode='custom';renderNumbers();}
         if(key==='propertyDescription')s.electrical.propertyEdited=true;
         if(key==='recoveryOpinion')s.electrical.recoveryOpinionMode='custom';
         E.syncAutomatic(s);
