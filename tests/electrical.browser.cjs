@@ -56,6 +56,7 @@ async function pdfFixture(version){const doc=await PDFDocument.create(),font=awa
   let populated=await backup();
   populated=await page.evaluate(s=>{const c=document.createElement('canvas');c.width=700;c.height=500;const x=c.getContext('2d');x.fillStyle='#e8f3f8';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#254659';x.lineWidth=12;x.strokeRect(180,140,340,220);x.fillStyle='#123';x.font='24px Arial';x.fillText('EQUIPAMENTO SINTÉTICO',170,420);const dataUrl=c.toDataURL();s.map={dataUrl};s.photos=Array.from({length:6},(_,i)=>({id:'photo-'+i,dataUrl,caption:'Equipamento sintético '+(i+1)+', componentes apresentados.'}));for(const role of ['regulator','claimant'])FastTrackSignatures.set(s,role,{dataUrl,width:700,height:500});return s;},populated);
   await restore(populated);
+  await require('./electrical-defaults.browser-helper.cjs')({page,step,action,backup,restore,model,report,out});
   await require('./report-adjustments.browser-helper.cjs')({page,step,backup,restore,model,report,out});
   await model('contingency');assert.equal(await page.locator('#occurrenceNarrative').inputValue(),legacy.fields.occurrenceNarrative);assert.equal(await page.locator('#documentaryNarrative').inputValue(),legacy.fields.documentaryNarrative);const cb=await report('contingency-after');assert(!cb.includes('Texto documental editado'));assert(!cb.includes('RESSARCIMENTO'));
   await model('electrical');assert.equal(await page.locator('#documentaryNarrative').inputValue(),'Texto documental editado pelo regulador.');let body=await report('electrical');

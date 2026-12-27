@@ -135,12 +135,16 @@ fs.mkdirSync(out,{recursive:true});
    assert((await preview()).includes('Descrição editada pelo regulador.'));
    const toggle=id=>click('[data-section="'+id+'"]');
    if(electrical){
-     assert.equal(await page.locator('#reportPreview .document-list li').count(),8);
+     const annexes=page.locator('#reportPreview .document-list li');
+     assert.equal(await annexes.count(),7);
+     assert.equal(await annexes.nth(5).textContent(),'Dados Bancários');
      assert((await preview()).includes('12. DOCUMENTOS ANEXOS'));
      await emit('completo-'+tag);
      await toggle('prior');
      assert((await preview()).includes('7. SALVADOS'));
      assert((await preview()).includes('11. DOCUMENTOS ANEXOS'));
+     assert.equal(await annexes.count(),7);
+     assert.equal(await annexes.nth(5).textContent(),'Dados Bancários');
    }
    await toggle('coverage');
    assert.match(await preview(),/3\.1\.? LEVANTAMENTOS EM VISTORIA/);
