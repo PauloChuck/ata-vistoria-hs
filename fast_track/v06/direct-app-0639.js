@@ -42,7 +42,9 @@
 
   let state = createDefaultState();
   let saveTimer = null;
+  let pendingEdit = null;
   let currentStep = 1;
+  let directReview = false;
   let mapRequest = 0;
   let activeSignatureRole = null;
   let activeSignatureIdentity = null;
@@ -302,13 +304,17 @@
 
   async function saveState(manual = false) {
     clearTimeout(saveTimer);
+    const edit = pendingEdit;
     syncFieldsFromDom();
     state.updatedAt = new Date().toISOString();
     await dbSet(cloneForSave());
+    if (manual && edit === pendingEdit) pendingEdit = null;
     if (manual) status('Rascunho salvo neste navegador.');
   }
 
-  function scheduleSave() {
+  function scheduleSave(edited = true) {
+    // A importação substitui também o único rascunho automático do navegador.
+    if (edited) pendingEdit = Symbol();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveState(false), 450);
   }
@@ -409,14 +415,17 @@
     if (step === 4) electricalUI().refreshEquipmentLinks();
     if (step === 7) { renderReview(); electricalUI().renderTermPanel?.(); }
     qsa('.screen').forEach((section) => section.classList.toggle('active', section === screen));
+    if (step === 1 || currentStep === 1) directReview = currentStep === 1 && step === 7;
     currentStep = step;
     if (step === 3) {
       autoResizeTextarea($('assessmentSummary'));
       autoResizeTextarea($('inspectionNarrative'));
     }
-    qsa('#progress span').forEach((bar,index) => bar.classList.toggle('on',index < step));
+    qsa('#progress span').forEach((bar,index) => bar.classList.toggle('on',directReview ? index === step-1 : index < step));
+    $('progress').setAttribute('aria-valuenow',step);
+    $('progress').setAttribute('aria-valuetext',`Etapa ${step} de 7`);
     window.scrollTo({top:0,behavior:'instant'});
-    scheduleSave();
+    scheduleSave(false);
   }
 
   function newDamage(item = {}) {
@@ -435,7 +444,7 @@
   }
 
   function damageCard(item,index) {
-    return `<div class="dynamic-card damage-card" data-id="${item.id}">
+    return `<div class="dynamic-card damage-card" data-id="${REPORT().attr(item.id)}">
       <div class="dynamic-head">
         <strong>Item ${index + 1}</strong>
         <div class="small-actions">
@@ -589,15 +598,18 @@
   }
 
   async function addPhotos(files) {
+    const owner = state;
     const firstNewIndex = state.photos.length;
     for (const file of files) {
       if (!file.type.startsWith('image/')) continue;
       const dataUrl = await compressImage(file,1800,1400,.88);
+      if (state !== owner) return;
       state.photos.push({id:uid('photo'),name:file.name,caption:'',dataUrl});
     }
     invalidateSignatures();
     renderPhotos();
     requestAnimationFrame(() => {
+      if (state !== owner) return;
       const card = qsa('.photo-card',$('photoGallery'))[firstNewIndex];
       if (card) card.scrollIntoView({behavior:'smooth',block:'center'});
     });
@@ -605,7 +617,7 @@
   }
 
   function photoCard(photo,index) {
-    return `<div class="photo-card" data-id="${photo.id}">
+    return `<div class="photo-card" data-id="${REPORT().attr(photo.id)}">
       <div class="dynamic-head"><strong>Figura ${index + 1}</strong><div class="small-actions">
         <button type="button" class="small-btn" data-action="move-photo-up" ${index === 0 ? 'disabled' : ''}>↑</button>
         <button type="button" class="small-btn" data-action="move-photo-down" ${index === state.photos.length - 1 ? 'disabled' : ''}>↓</button>
@@ -1026,18 +1038,59 @@
     syncFieldsFromDom();
     const blob = new Blob([JSON.stringify(state,null,2)],{type:'application/json'});
     download(blob,`Fast_Track_V06_${slug(resolveCaseId())}.json`);
+    pendingEdit = null;
+  }
+
+  function readCaseBackup(text) {
+    let data;
+    try { data = JSON.parse(text); }
+    catch { throw new Error('Arquivo inválido. Selecione um backup completo do atendimento em JSON.'); }
+    const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+    const records = list => Array.isArray(list) && list.every(record);
+    // Os backups antigos já possuem campos e danos, mas podem não identificar o modelo.
+    if (!record(data?.fields) || !simpleFields.some(id => hasOwn(data.fields,id)) || !records(data.damages)
+        || (data.reportType != null && !['contingency','electrical'].includes(data.reportType))
+        || [data.map,data.signatures,data.signatureDetails,data.electrical,data.contract,data.cooperatorSelection]
+          .some(item => item != null && !record(item))
+        || [data.photos,data.documents,data.causeEvidence,data.contractHistory,data.electrical?.documents,data.electrical?.utility?.attachments]
+          .some(list => list != null && !records(list))) {
+      throw new Error('Selecione o backup completo de um atendimento do Fast Track. Cadastros privados são importados separadamente.');
+    }
+    for (const id of simpleFields) {
+      if (data.fields[id] === null) data.fields[id] = '';
+      if (typeof data.fields[id] === 'object') throw new Error('Campo inválido no backup do atendimento.');
+    }
+    const image = url => typeof url === 'string' && /^data:image\/[\w.+-]+;base64,\S/i.test(url);
+    if (data.photos?.some(photo => !image(photo.dataUrl)) || (data.map?.dataUrl && !image(data.map.dataUrl))) {
+      throw new Error('O backup contém uma fotografia ou imagem de localização inválida.');
+    }
+    return normalizeState(data);
   }
 
   async function importBackup(file) {
+    if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object') throw new Error('Formato inválido');
-      const restored=normalizeState(parsed);
+      const restored = readCaseBackup(await file.text());
       for (const role of ['regulator','claimant']) if(restored.signatures[role]) await SIGNATURES().validateImage(restored.signatures[role]);
+      if (pendingEdit && !confirm('Há alterações no atendimento atual. Substituir o atendimento e o rascunho local pelo backup selecionado?')) return;
+      const previous = state;
+      const edit = pendingEdit;
       clearTimeout(saveTimer);
-      state = restored;
-      applyStateToDom();
-      await saveState(false);
+      try {
+        state = restored;
+        applyStateToDom();
+        await saveState(false);
+      } catch (error) {
+        state = previous;
+        applyStateToDom();
+        if (pendingEdit) scheduleSave(false);
+        throw error;
+      }
+      if (edit === pendingEdit) pendingEdit = null;
+      if (['regulator','claimant'].some(role => state.signatureDetails?.[role]?.needsReview)) {
+        $('signatureWarning').textContent = 'Confira as assinaturas pendentes do atendimento importado antes de concluir a versão assinada.';
+        $('signatureWarning').classList.remove('hidden');
+      }
       go(1);
       status('Backup importado com sucesso.');
     } catch (error) {
@@ -1163,6 +1216,7 @@
     if (!confirm('Iniciar um novo processo? O rascunho atual será removido deste navegador.')) return;
     clearTimeout(saveTimer);
     await dbClear();
+    pendingEdit = null;
     state=createDefaultState();
     SIGNATURES().applyProfile(state,SIGNATURES().getProfile(),{automatic:true});
     applyStateToDom();
@@ -1177,11 +1231,13 @@
   }
 
   async function replacePhoto(id) {
-    const file=await pickFile('image/*');
-    if (!file) return;
     const photo=state.photos.find(p=>p.id===id);
     if (!photo) return;
-    photo.dataUrl=await compressImage(file,1800,1400,.88);
+    const file=await pickFile('image/*');
+    if (!file) return;
+    const dataUrl=await compressImage(file,1800,1400,.88);
+    if (!state.photos.includes(photo)) return;
+    photo.dataUrl=dataUrl;
     photo.name=file.name;
     invalidateSignatures();
     renderPhotos();scheduleSave();
@@ -1216,6 +1272,7 @@
     else if (action==='update-occurrence-date') updateNarrativeDate('occurrence');
     else if (action==='update-inspection-date') updateNarrativeDate('inspection');
     else if (action==='import-v75') importV75();
+    else if (action==='import-backup') $('backupInput').click();
     else if (action==='load-example') loadExample();
     else if (action==='add-damage') { invalidateSignatures();state.damages.push(newDamage());renderDamages();scheduleSave(); }
     else if (action==='remove-damage') {
