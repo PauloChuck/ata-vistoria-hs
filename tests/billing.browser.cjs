@@ -12,11 +12,13 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
  const restore=async state=>{await page.locator('#backupInput').setInputFiles({name:'synthetic.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(state))});await page.waitForFunction(()=>!document.querySelector('#backupInput').value);await step(7);};
  try {
   await page.goto('http://127.0.0.1:'+server.address().port+'/fast_track/v062.html');await page.waitForFunction(()=>document.querySelector('#saveStatus').textContent);
+  await require('./billing-institutional.browser-helper.cjs')(page);
   await page.locator('[data-action="load-example"]').evaluate(e=>e.click());await step(7);await page.locator('#billingExportButton').click();assert.equal(await page.locator('#billingModelPanel').evaluate(e=>e.open),true);
   await page.locator('#billingModelInput').setInputFiles(model);await page.waitForFunction(()=>document.querySelector('#billingModelStatus').textContent.includes('Modelo salvo'));
   const s=await backup();s.fields={...s.fields,insurer:'SOMPO SEGUROS S/A',claimantName:'PESSOA DE TESTE EXCEL',insured:'EMPRESA DE TESTE EXCEL',policyNumber:'TEST-EXCEL-001',insurerClaim:'EXCEL-TEST-001',noticeDate:'2026-11-18',scheduleDate:'2026-11-18',inspectionDate:'2026-11-19',reportDate:'2026-11-26'};s.damages=[{id:'billing-test',description:'Material de teste',quantity:'1',unit:'un',age:'1',ageUnit:'anos',claimedTotal:'18000',assessedTotal:'8000'}];await restore(s);
   const before=await backup();const exportFile=async name=>{const w=page.waitForEvent('download');await page.locator('#billingExportButton').click();await(await w).saveAs(path.join(out,name+'.xlsm'));};
   await exportFile('fixed');
+  assert.match(await page.locator('#billingFee').innerText(),/Honorários fixos.*prejuízo apurado/i);
   const audit=await page.evaluate(async data=>{
     const model=await FastTrackBillingExcel.inspect(Uint8Array.from(atob(data),c=>c.charCodeAt(0)));
     const read=name=>{
@@ -46,6 +48,6 @@ const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new 
   await restore(before);await page.locator('#billingModelPanel').evaluate(e=>e.open=true);await page.locator('#billingModelInput').setInputFiles({name:'bad.xlsm',mimeType:'application/octet-stream',buffer:Buffer.from('bad')});await page.waitForFunction(()=>document.querySelector('#billingMessage').textContent.includes('inválido'));await exportFile('after-invalid-model');
   await page.locator('#billingExportButton').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(out,'billing-desktop.png')});
   for(const width of [390,320]){await page.setViewportSize({width,height:1000});assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));}await page.screenshot({path:path.join(out,'billing-mobile.png')});assert.deepEqual(errors,[]);
-  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({success:true,checks:['Export and reopen','Private template persistence','Report state preserved','Above-limit pending','Incomplete amounts blocked','Invalid template preserves saved model','Mobile widths'],errors},null,2));console.log('Billing browser checks passed');
+  fs.writeFileSync(path.join(out,'results.json'),JSON.stringify({success:true,checks:['Institutional cells in legacy and prepared models','Manual edits and fixed fees preserved','Export and reopen','Private template persistence','Report state preserved','Above-limit pending','Incomplete amounts blocked','Invalid template preserves saved model','Mobile widths'],errors},null,2));console.log('Billing browser checks passed');
  } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});

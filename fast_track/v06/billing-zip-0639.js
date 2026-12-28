@@ -90,6 +90,36 @@
     else if(formula!==undefined){cell.setAttribute('t','str');const v=doc.createElementNS(NS,'v');v.textContent=String(value);cell.appendChild(v);}
     else {cell.setAttribute('t','inlineStr');const is=doc.createElementNS(NS,'is'),t=doc.createElementNS(NS,'t');t.setAttribute('xml:space','preserve');t.textContent=String(value);is.appendChild(t);cell.appendChild(is);}
   }
+  // Excel may move inline text into sharedStrings when a model is saved again.
+  // Read the original value without modifying strings used in other cells.
+  async function restoreBillingLabels(model, fees, hours) {
+    const cell=(doc,address)=>nodes(doc,'c').find(c=>c.getAttribute('r')===address);
+    const text=node=>nodes(node,'t').map(t=>t.textContent).join('');
+    let shared;
+    async function literal(c) {
+      if(!c)return '';
+      if(nodes(c,'f').length)return null; // Never replace a custom formula by its result.
+      const type=c.getAttribute('t'),value=nodes(c,'v')[0]?.textContent ?? '';
+      if(type==='inlineStr')return text(c);
+      if(type!=='s')return value;
+      if(!shared)shared=nodes(parse(decoder.decode(await unpack(model.entries.get('xl/sharedStrings.xml')))),'si');
+      const item=shared[value];
+      return item?text(item):null;
+    }
+    const label=await literal(cell(fees,'A8'));
+    if(label==='' || label==='Honorários fixos por faixa')setCell(fees,'A8','Horas Técnicas');
+    if(await literal(cell(fees,'A9'))==='')setCell(fees,'A9','Horas Administrativas');
+    if(await literal(cell(fees,'E8'))==='Base: prejuízo apurado')setCell(fees,'E8',null);
+
+    const message='REGULADOR NÃO DEVE MEXER NESSA PLANILHA';
+    const formula='IF(A11="","'+message+'","")';
+    const e8=cell(hours,'E8'),note=await literal(e8);
+    if(note==='' || note==='Tempos estimados • conferir e ajustar antes do uso' ||
+        (e8 && nodes(e8,'f')[0]?.textContent===formula)) {
+      const date=await literal(cell(hours,'A11'));
+      setCell(hours,'E8',date===''?message:null,formula);
+    }
+  }
   function excelDate(value) {
     if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return null;
     const t=Date.parse(value+'T00:00:00Z');return Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===value?Math.round((t-Date.UTC(1899,11,30))/86400000):null;
@@ -112,16 +142,18 @@
       B24:'SUM(B11:B20)',C24:'SUM(C11:C20)',E24:'C24*221'
     }))put(address,null,formula);
     for(const address of ['D22','D23','D24'])put(address,null);
-    put('E8','Tempos estimados • conferir e ajustar antes do uso');
     put('E25','Horas × R$ 221 • apenas referência');
     // O modelo salvo pode vir com atividades e subtotais recolhidos.
     for(const row of nodes(sheet,'row'))if([5,6,13,15,16,22,23].includes(Number(row.getAttribute('r'))))row.removeAttribute('hidden');
   }
   async function prepareTemplate(bytes) {
-    const model=await inspect(bytes),path=model.sheets.get('Timesheet');
-    const sheet=parse(decoder.decode(await unpack(model.entries.get(path))));
-    timesheet(sheet);
-    return zipWrite(model.entries,new Map([[path,serialize(sheet)]]));
+    const model=await inspect(bytes);
+    const timesPath=model.sheets.get('Timesheet'),feesPath=model.sheets.get('Honorários Despesas');
+    const hours=parse(decoder.decode(await unpack(model.entries.get(timesPath))));
+    const fees=parse(decoder.decode(await unpack(model.entries.get(feesPath))));
+    timesheet(hours);
+    await restoreBillingLabels(model,fees,hours);
+    return zipWrite(model.entries,new Map([[timesPath,serialize(hours)],[feesPath,serialize(fees)]]));
   }
   async function generate(bytes,state,settlement) {
     window.FastTrackBilling.validateCase(state,settlement);
@@ -169,6 +201,7 @@
     formula('Honorários Despesas','D25',subtotal);formula('Honorários Despesas','D38',expenses);
     formula('Honorários Despesas','D40',total);formula('Honorários Despesas','D42',balance);
     timesheet(docs.get('Timesheet'));
+    await restoreBillingLabels(model,chargeDoc,docs.get('Timesheet'));
     for(const [name,d] of docs)replacements.set(model.sheets.get(name),serialize(d));
     let calc=nodes(model.wb,'calcPr')[0];if(!calc){calc=model.wb.createElementNS(NS,'calcPr');model.wb.documentElement.appendChild(calc);}calc.setAttribute('calcMode','auto');calc.setAttribute('fullCalcOnLoad','1');calc.setAttribute('forceFullCalc','1');
     replacements.set('xl/workbook.xml',serialize(model.wb));
