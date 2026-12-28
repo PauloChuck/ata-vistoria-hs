@@ -10,6 +10,10 @@
   <style>
     #billingModelPanel,#billingMessage,#billingFee{overflow-wrap:anywhere;min-width:0}#billingModelPanel{margin:14px 0}
     .header-row{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.version{border-radius:999px;background:#249ed0;color:#fff;padding:7px 11px;font-size:12px;font-weight:800}.nav-actions{display:flex;justify-content:space-between;gap:10px;margin-top:22px}.inline-field{display:flex;gap:8px;align-items:stretch}.inline-field input{min-width:0}.compact{gap:7px}.asset-list{margin-top:12px}.signature-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.wide{max-width:none}.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.toolbar.compact{margin-top:0}.file-btn{position:relative;overflow:hidden}.file-btn input{position:absolute;inset:0;opacity:0;cursor:pointer}.alert{border-radius:14px;padding:12px 14px;margin:12px 0;line-height:1.45}.alert.warning{background:#fff8e9;color:#785316;border:1px solid #efdcae}.readonly-block{border-left:4px solid #249ed0;padding:9px 13px;background:#f5fafc;margin:15px 0}.readonly-block p{margin:5px 0 0;line-height:1.55}.upload-box{border:2px dashed #9fcddd;border-radius:16px;background:#f5fbfd;padding:22px;text-align:center;display:flex;flex-direction:column;gap:8px;color:#326378}.asset-preview{margin-top:12px;border:1px solid #d7e1e8;border-radius:14px;min-height:160px;background:#fbfcfd;display:flex;align-items:center;justify-content:center;color:#677482;overflow:hidden}.asset-preview img{max-width:100%;max-height:330px}.signed{background:#5656a8;color:#fff}@media(max-width:760px){.header-row,.nav-actions{flex-direction:column}.signature-panels{grid-template-columns:1fr}.nav-actions .btn{width:100%}.inline-field{flex-direction:column}}
+    .nav-actions.first-nav{justify-content:flex-end;flex-direction:row;flex-wrap:wrap}
+    .first-nav .btn{width:auto}
+    @media(max-width:605px){.case-actions .btn{width:100%}}
+    @media(max-width:350px){.first-nav .btn{padding-inline:9px}}
   </style>
 <link rel="stylesheet" href="v06/risk-card-0639.css?v=0639.17">
 <link rel="stylesheet" href="v06/signatures-0636.css?v=0636">
@@ -32,17 +36,21 @@
       </div>
       <div class="header-meta"><span class="badge soft" id="caseBadge">Processo não identificado</span><span class="version">V0.6.3.9</span></div>
     </div>
-    <div class="progress" id="progress" aria-label="Etapas do formulário"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="progress" id="progress" role="progressbar" aria-label="Etapas do formulário" aria-valuemin="1" aria-valuemax="7" aria-valuenow="1" aria-valuetext="Etapa 1 de 7"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
   </header>
 
   <main>
-    <div id="statusNotice" class="notice info">Revisão 0639.21 — Apresentação dos honorários e do Timesheet no Excel.</div>
+    <div id="statusNotice" class="notice info">Revisão 0639.22 — Atalhos para importar backup e acessar a última página.</div>
 
     <section class="screen active" data-step="1">
       <div class="card">
         <div class="section-head"><div><span class="step-kicker">Etapa 1 de 7</span><h2>Identificação do sinistro</h2></div><div class="identifier-box"><span>Identificação ativa</span><strong id="resolvedCaseId">Processo não identificado</strong></div></div>
         <p class="helper">Campos com <span class="required-star">*</span> são obrigatórios para concluir. O rascunho pode ser salvo com pendências.</p>
-        <div class="inline-actions"><button class="btn secondary" type="button" data-action="import-v75">Importar Ata V7.5</button><button class="btn secondary" type="button" data-action="load-example">Carregar exemplo</button></div>
+        <div class="inline-actions case-actions">
+          <button class="btn secondary" type="button" data-action="import-v75">Importar Ata V7.5</button>
+          <button class="btn secondary" type="button" data-action="import-backup">Importar Backup</button>
+          <button class="btn secondary" type="button" data-action="load-example">Carregar exemplo</button>
+        </div>
 
         <div class="cooperator-lookup-panel top-gap">
           <div class="section-head cooperator-lookup-head"><div><span class="step-kicker">Base local de consulta</span><h3>Consulta de cooperados</h3><p class="helper">Pesquise pelo nome completo ou parcial ou pelo código do produtor Avivar. A consulta não exige CPF e não seleciona automaticamente uma propriedade.</p></div><label class="btn secondary file-button">Atualizar base por HTML<input id="cooperatorBaseInput" type="file" accept=".html,.htm,text/html"></label></div>
@@ -68,7 +76,10 @@
         <div class="grid2"><div><label class="field required" for="lossDate">Data do sinistro</label><input id="lossDate" type="date" data-field><label class="field" for="lossTime">Hora do sinistro (quando informada)</label><input id="lossTime" type="time" data-field></div><div><label class="field required" for="coverageName">Referência da cobertura na capa</label><input id="coverageName" data-field></div></div>
         <div class="grid2"><div><label class="field" for="insurerClaim">Sinistro da seguradora</label><input id="insurerClaim" data-field placeholder="A informar, quando ainda não aberto"></div><div><label class="field" for="hsClaim">Sinistro Horizon Servitas</label><input id="hsClaim" data-field placeholder="Ex.: S2609000"></div></div>
         <div id="lossDateWarning" class="notice warn hidden"></div>
-        <div class="nav-actions"><span></span><button class="btn primary" type="button" data-go="2">Continuar</button></div>
+        <div class="nav-actions first-nav">
+          <button class="btn secondary" type="button" data-go="7">Última página</button>
+          <button class="btn primary" type="button" data-go="2">Continuar</button>
+        </div>
       </div>
     </section>
 
@@ -261,6 +272,6 @@
 <script src="v06/indemnity-image-0639.js?v=0639.14"></script>
 <script src="v06/term-pdf-0639.js?v=0639.14"></script>
 <script src="v06/electrical-report-0639.js?v=0639.20"></script>
-<script src="v06/direct-app-0639.js?v=0639.20"></script>
+<script src="v06/direct-app-0639.js?v=0639.22"></script>
 </body>
 </html>
